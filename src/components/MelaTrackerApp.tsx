@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import {
   ApprovalStatus,
+  AssignedTarget,
   ClientItem,
   MelaSettings,
   ROLE_META,
@@ -215,21 +216,31 @@ export default function MelaTrackerApp() {
 
   const handleQuickAdd = (
     kind: "created" | "posted",
-    category: WorkCategory
+    category: WorkCategory,
+    clientIdOverride?: string,
+    memberIdOverride?: string
   ) => {
     if (!currentUser) return;
+    const targetMember =
+      (memberIdOverride
+        ? state.team.find((m) => m.id === memberIdOverride)
+        : null) ?? currentUser;
     const catMeta = getCategoryMeta(state.settings.categories, category);
-    const defaultClient = state.clients[0];
+    const chosenClient =
+      (clientIdOverride
+        ? state.clients.find((c) => c.id === clientIdOverride)
+        : null) ?? state.clients[0];
+
     handleAddEntry({
       kind,
       category,
-      clientId: defaultClient?.id,
-      clientName: defaultClient?.name,
+      clientId: chosenClient?.id,
+      clientName: chosenClient?.name,
       count: 1,
       title:
         kind === "posted"
-          ? `1 ${catMeta.label} Posted`
-          : `1 ${catMeta.label} Created`,
+          ? `1 ${catMeta.label} Posted${chosenClient ? ` (${chosenClient.name})` : ""}`
+          : `1 ${catMeta.label} Created${chosenClient ? ` (${chosenClient.name})` : ""}`,
       platform: kind === "posted" ? "Instagram" : undefined,
       approvalStatus:
         kind === "created"
@@ -238,10 +249,35 @@ export default function MelaTrackerApp() {
             : "pending"
           : undefined,
       date: selectedDate,
-      memberId: currentUser.id,
-      memberName: currentUser.name,
-      memberRole: currentUser.role,
+      memberId: targetMember.id,
+      memberName: targetMember.name,
+      memberRole: targetMember.role,
     });
+  };
+
+  const handleAddAssignedTarget = (
+    targetData: Omit<AssignedTarget, "id" | "createdAt">
+  ) => {
+    const newTarget: AssignedTarget = {
+      ...targetData,
+      id: generateId("tgt"),
+      createdAt: new Date().toISOString(),
+    };
+    updateState((prev) => ({
+      ...prev,
+      assignedTargets: [newTarget, ...(prev.assignedTargets || [])],
+    }));
+    notify(
+      `Assigned ${newTarget.targetCount} ${newTarget.category} (${newTarget.period}) to ${newTarget.memberName} for ${newTarget.clientName}!`
+    );
+  };
+
+  const handleDeleteAssignedTarget = (id: string) => {
+    updateState((prev) => ({
+      ...prev,
+      assignedTargets: (prev.assignedTargets || []).filter((t) => t.id !== id),
+    }));
+    notify("Assigned target removed.");
   };
 
   const handleUpdateApproval = (entryId: string, status: ApprovalStatus) => {
@@ -744,6 +780,7 @@ export default function MelaTrackerApp() {
               clients={state.clients}
               team={state.team}
               entries={state.entries}
+              assignedTargets={state.assignedTargets || []}
               leaveDates={state.leaveDates}
               selectedDate={selectedDate}
               searchQuery={searchQuery}
@@ -751,6 +788,7 @@ export default function MelaTrackerApp() {
               canManageTeam={canManageTeam}
               onGoToAddWork={() => setActiveTab("add")}
               onGoToTeam={() => setActiveTab("team")}
+              onGoToTargets={() => setActiveTab("targets")}
               onOpenMemberLog={(member) => setActiveMemberModalId(member.id)}
               onToggleLeave={handleToggleLeave}
               onUpdateApproval={handleUpdateApproval}
@@ -816,7 +854,12 @@ export default function MelaTrackerApp() {
               settings={state.settings}
               team={state.team}
               clients={state.clients}
+              entries={state.entries}
+              assignedTargets={state.assignedTargets || []}
+              selectedDate={selectedDate}
               onSaveSettings={handleSaveSettings}
+              onAddAssignedTarget={handleAddAssignedTarget}
+              onDeleteAssignedTarget={handleDeleteAssignedTarget}
               onUpdateMemberTarget={(memberId, dailyTarget) => {
                 updateState((prev) => ({
                   ...prev,
@@ -1095,7 +1138,16 @@ export default function MelaTrackerApp() {
           <Plus size={24} />
         </button>
 
-        {canManageTeam ? (
+        {isAdmin ? (
+          <button
+            type="button"
+            className={`mobile-nav-btn ${activeTab === "targets" ? "active" : ""}`}
+            onClick={() => setActiveTab("targets")}
+          >
+            <Target size={20} />
+            <span>Targets</span>
+          </button>
+        ) : canManageTeam ? (
           <button
             type="button"
             className={`mobile-nav-btn ${activeTab === "team" ? "active" : ""}`}
@@ -1104,16 +1156,7 @@ export default function MelaTrackerApp() {
             <Users size={20} />
             <span>Team</span>
           </button>
-        ) : (
-          <button
-            type="button"
-            className={`mobile-nav-btn ${activeTab === "reports" ? "active" : ""}`}
-            onClick={() => setActiveTab("reports")}
-          >
-            <FileBarChart2 size={20} />
-            <span>Reports</span>
-          </button>
-        )}
+        ) : null}
 
         <button
           type="button"
@@ -1121,7 +1164,7 @@ export default function MelaTrackerApp() {
           onClick={() => setActiveTab("reports")}
         >
           <FileBarChart2 size={20} />
-          <span>Sync</span>
+          <span>Reports</span>
         </button>
       </nav>
 

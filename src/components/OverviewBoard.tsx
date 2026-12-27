@@ -21,9 +21,11 @@ import {
   RotateCcw,
   Coffee,
   Briefcase,
+  Target,
 } from "lucide-react";
 import {
   ApprovalStatus,
+  AssignedTarget,
   ClientItem,
   MelaSettings,
   ROLE_META,
@@ -46,6 +48,7 @@ interface OverviewBoardProps {
   clients: ClientItem[];
   team: TeamMember[];
   entries: WorkEntry[];
+  assignedTargets: AssignedTarget[];
   leaveDates: Record<string, string[]>;
   selectedDate: string;
   searchQuery: string;
@@ -53,10 +56,16 @@ interface OverviewBoardProps {
   canManageTeam: boolean;
   onGoToAddWork: () => void;
   onGoToTeam: () => void;
+  onGoToTargets: () => void;
   onOpenMemberLog: (member: TeamMember) => void;
   onToggleLeave: (memberId: string, date: string) => void;
   onUpdateApproval: (entryId: string, status: ApprovalStatus) => void;
-  onQuickAdd: (kind: "created" | "posted", category: WorkCategory) => void;
+  onQuickAdd: (
+    kind: "created" | "posted",
+    category: WorkCategory,
+    clientIdOverride?: string,
+    memberIdOverride?: string
+  ) => void;
   onDeleteEntry: (id: string) => void;
 }
 
@@ -79,6 +88,7 @@ export default function OverviewBoard({
   clients,
   team,
   entries,
+  assignedTargets,
   leaveDates,
   selectedDate,
   searchQuery,
@@ -86,6 +96,7 @@ export default function OverviewBoard({
   canManageTeam,
   onGoToAddWork,
   onGoToTeam,
+  onGoToTargets,
   onOpenMemberLog,
   onToggleLeave,
   onUpdateApproval,
@@ -686,7 +697,7 @@ export default function OverviewBoard({
               key={`create-${cat.id}`}
               type="button"
               className="story-btn"
-              onClick={() => onQuickAdd("created", cat.id)}
+              onClick={() => onQuickAdd("created", cat.id, clientFilter !== "all" ? clientFilter : undefined)}
             >
               <div className="story-ring">
                 <div className="story-inner">
@@ -705,7 +716,7 @@ export default function OverviewBoard({
               key={`post-${cat.id}`}
               type="button"
               className="story-btn"
-              onClick={() => onQuickAdd("posted", cat.id)}
+              onClick={() => onQuickAdd("posted", cat.id, clientFilter !== "all" ? clientFilter : undefined)}
             >
               <div className="story-ring posting">
                 <div className="story-inner">
@@ -821,6 +832,190 @@ export default function OverviewBoard({
           </div>
         </div>
       </div>
+
+      {/* ASSIGNED CLIENT x TEAM TARGETS */}
+      {(() => {
+        const visibleAssigned = assignedTargets
+          .filter((t) => (isAdmin ? true : t.memberId === currentUser.id))
+          .filter((t) =>
+            clientFilter === "all" ? true : t.clientId === clientFilter
+          )
+          .filter((t) => (scope === "overall" ? true : t.period === scope))
+          .filter((t) =>
+            q
+              ? t.clientName.toLowerCase().includes(q) ||
+                t.memberName.toLowerCase().includes(q) ||
+                t.category.toLowerCase().includes(q)
+              : true
+          );
+
+        if (visibleAssigned.length === 0 && !isAdmin) return null;
+
+        return (
+          <div className="card stack-md">
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 10,
+                flexWrap: "wrap",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <Target size={18} color="var(--accent)" />
+                <div>
+                  <h2 style={{ fontSize: "1.05rem", fontWeight: 800 }}>
+                    {isAdmin
+                      ? `Assigned Targets (Client × Team — ${scopeShort})`
+                      : `Your Assigned Client Targets (${scopeShort})`}
+                  </h2>
+                  <p className="form-hint">
+                    Exact deliverables assigned per Client & Team Member.
+                  </p>
+                </div>
+              </div>
+              {isAdmin && (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={onGoToTargets}
+                >
+                  <Plus size={14} /> Assign New Target
+                </button>
+              )}
+            </div>
+
+            {visibleAssigned.length === 0 ? (
+              <div className="empty-state">
+                No {scopeShort.toLowerCase()} client-team targets assigned yet.
+                Click &ldquo;Assign New Target&rdquo; to add one.
+              </div>
+            ) : (
+              <div className="member-task-grid">
+                {visibleAssigned.map((tgt) => {
+                  const cMeta = getCategoryMeta(categories, tgt.category);
+                  const done = entries
+                    .filter((e) => {
+                      if (e.memberId !== tgt.memberId) return false;
+                      if (e.clientId !== tgt.clientId) return false;
+                      if (e.category !== tgt.category) return false;
+                      if (e.kind !== tgt.kind) return false;
+                      if (tgt.period === "daily") return e.date === selectedDate;
+                      if (tgt.period === "weekly")
+                        return (
+                          e.date >= weekInfo.start && e.date <= weekInfo.end
+                        );
+                      return e.date.startsWith(monthInfo.prefix);
+                    })
+                    .reduce((s, e) => s + e.count, 0);
+                  const left = Math.max(0, tgt.targetCount - done);
+                  const pct =
+                    tgt.targetCount > 0
+                      ? Math.min(100, Math.round((done / tgt.targetCount) * 100))
+                      : 0;
+                  const isDone = left === 0;
+                  const isMissed =
+                    !isDone && tgt.period === "daily" && deadlineInfo.isOverdue;
+
+                  return (
+                    <div
+                      key={tgt.id}
+                      className={`member-task-card ${isMissed ? "overdue" : ""}`}
+                    >
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "flex-start",
+                          justifyContent: "space-between",
+                          gap: 8,
+                        }}
+                      >
+                        <div>
+                          <div style={{ fontWeight: 800, fontSize: "0.94rem" }}>
+                            {tgt.clientName} · {tgt.memberName}
+                          </div>
+                          <div
+                            style={{
+                              display: "flex",
+                              gap: 6,
+                              marginTop: 4,
+                              flexWrap: "wrap",
+                            }}
+                          >
+                            <span
+                              className="pill"
+                              style={{
+                                background: cMeta.bg,
+                                color: cMeta.color,
+                              }}
+                            >
+                              {cMeta.label} ·{" "}
+                              {tgt.kind === "posted" ? "Post" : "Create"}
+                            </span>
+                            <span
+                              className="pill mono"
+                              style={{
+                                background: isDone
+                                  ? "var(--posting-bg)"
+                                  : isMissed
+                                  ? "var(--danger-bg)"
+                                  : "var(--pink-soft)",
+                                color: isDone
+                                  ? "var(--posting)"
+                                  : isMissed
+                                  ? "var(--danger)"
+                                  : "var(--pink)",
+                              }}
+                            >
+                              {isDone
+                                ? `Done (${done}/${tgt.targetCount})`
+                                : `${done}/${tgt.targetCount} · ${left} Left`}
+                            </span>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          className={
+                            tgt.kind === "posted"
+                              ? "btn btn-posting btn-sm"
+                              : "btn btn-secondary btn-sm"
+                          }
+                          onClick={() =>
+                            onQuickAdd(
+                              tgt.kind,
+                              tgt.category,
+                              tgt.clientId,
+                              isAdmin ? tgt.memberId : undefined
+                            )
+                          }
+                        >
+                          +1
+                        </button>
+                      </div>
+
+                      <div className="progress-track">
+                        <div
+                          className="progress-fill"
+                          style={{
+                            width: `${pct}%`,
+                            background: isDone
+                              ? "var(--posting)"
+                              : isMissed
+                              ? "var(--danger)"
+                              : cMeta.color,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* TEAM TASK BOARD (with Attendance / On-Leave toggle for Admin) */}
       <div className="card stack-md">

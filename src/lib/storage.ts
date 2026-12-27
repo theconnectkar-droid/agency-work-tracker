@@ -389,6 +389,64 @@ export function createInitialState(): TrackerState {
         createdAt: new Date().toISOString(),
       },
     ],
+    assignedTargets: [
+      {
+        id: "tgt_demo_1",
+        clientId: "cli_connectkar",
+        clientName: "ConnectKar Brand",
+        memberId: "mem_video_1",
+        memberName: "Rahul (Video)",
+        memberRole: "video",
+        category: "video",
+        kind: "created",
+        period: "daily",
+        targetCount: 5,
+        notes: "Daily brand videos",
+        createdAt: new Date().toISOString(),
+      },
+      {
+        id: "tgt_demo_2",
+        clientId: "cli_alpha",
+        clientName: "Client Alpha",
+        memberId: "mem_graphic_1",
+        memberName: "Priya (Graphic)",
+        memberRole: "graphic",
+        category: "graphic",
+        kind: "created",
+        period: "daily",
+        targetCount: 12,
+        notes: "Campaign posts & creatives",
+        createdAt: new Date().toISOString(),
+      },
+      {
+        id: "tgt_demo_3",
+        clientId: "cli_beta",
+        clientName: "Client Beta",
+        memberId: "mem_reel_1",
+        memberName: "Aman (Reel)",
+        memberRole: "reel",
+        category: "reel",
+        kind: "created",
+        period: "daily",
+        targetCount: 8,
+        notes: "Trending Instagram reels",
+        createdAt: new Date().toISOString(),
+      },
+      {
+        id: "tgt_demo_4",
+        clientId: "cli_alpha",
+        clientName: "Client Alpha",
+        memberId: "mem_posting_1",
+        memberName: "Neha (Posting)",
+        memberRole: "posting",
+        category: "graphic",
+        kind: "posted",
+        period: "daily",
+        targetCount: 10,
+        notes: "Daily Instagram & FB publishing",
+        createdAt: new Date().toISOString(),
+      },
+    ],
     leaveDates: {},
     updatedAt: new Date().toISOString(),
   };
@@ -467,6 +525,10 @@ export function normalizeState(parsed: TrackerState): TrackerState {
       ? parsed.leaveDates
       : {};
 
+  const assignedTargets = Array.isArray(parsed.assignedTargets)
+    ? parsed.assignedTargets
+    : fallback.assignedTargets;
+
   return {
     ...parsed,
     settings: {
@@ -479,6 +541,7 @@ export function normalizeState(parsed: TrackerState): TrackerState {
       targets,
     },
     clients,
+    assignedTargets,
     leaveDates,
     updatedAt: parsed.updatedAt || new Date().toISOString(),
   };

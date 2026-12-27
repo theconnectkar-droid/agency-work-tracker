@@ -97,11 +97,29 @@ export interface WorkEntry {
   createdAt: string;
 }
 
+export type TargetPeriod = "daily" | "weekly" | "monthly";
+
+export interface AssignedTarget {
+  id: string;
+  clientId: string;
+  clientName: string;
+  memberId: string;
+  memberName: string;
+  memberRole: UserRole;
+  category: WorkCategory;
+  kind: "created" | "posted";
+  period: TargetPeriod;
+  targetCount: number;
+  notes?: string;
+  createdAt: string;
+}
+
 export interface TrackerState {
   settings: MelaSettings;
   clients: ClientItem[];
   team: TeamMember[];
   entries: WorkEntry[];
+  assignedTargets: AssignedTarget[];
   /** Map of YYYY-MM-DD -> list of memberIds marked On Leave that day */
   leaveDates: Record<string, string[]>;
   updatedAt?: string;
