@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Save, Target, Video, Image as ImageIcon, Clapperboard } from "lucide-react";
+import { Save, Video, Image as ImageIcon, Clapperboard } from "lucide-react";
 import { CATEGORY_META, MelaSettings, WorkCategory } from "@/types/tracker";
 
 interface TargetsPanelProps {
@@ -48,10 +48,10 @@ export default function TargetsPanel({
     <div className="stack-lg">
       <div className="section-header">
         <div>
-          <h1 className="section-title">Mela Targets & Setup</h1>
+          <h1 className="section-title">Targets & Event Setup</h1>
           <p className="section-sub">
-            Video, Graphic, aur Reel ke Daily aur Total Mela targets yahan set
-            karein.
+            Set Daily and Overall Mela targets for Video, Graphic, and Reel
+            production.
           </p>
         </div>
       </div>
@@ -59,7 +59,7 @@ export default function TargetsPanel({
       <form onSubmit={handleSubmit} className="stack-lg">
         <div className="card">
           <h2 style={{ fontSize: "1.05rem", fontWeight: 800, marginBottom: 14 }}>
-            Mela Details
+            Event Details
           </h2>
           <div className="grid-2">
             <div className="form-group">
@@ -80,7 +80,7 @@ export default function TargetsPanel({
 
             <div className="form-group">
               <label htmlFor="mela-location" className="form-label">
-                Location / Ground
+                Location / Venue
               </label>
               <input
                 id="mela-location"
@@ -150,7 +150,7 @@ export default function TargetsPanel({
                   </div>
                   <div>
                     <div className="cat-name">{meta.label} Target</div>
-                    <div className="cat-hindi">{meta.hindiLabel}</div>
+                    <div className="cat-hindi">{meta.subtitle}</div>
                   </div>
                 </div>
 
@@ -170,7 +170,7 @@ export default function TargetsPanel({
 
                 <div className="form-group">
                   <label htmlFor={`target-${cat}-total`} className="form-label">
-                    Total Mela Target (Overall)
+                    Total Event Target (Overall)
                   </label>
                   <input
                     id={`target-${cat}-total`}
@@ -189,7 +189,7 @@ export default function TargetsPanel({
         <div style={{ display: "flex", justifyContent: "flex-end" }}>
           <button id="save-targets-btn" type="submit" className="btn btn-primary">
             <Save size={16} />
-            Targets & Settings Save Karein
+            Save Targets & Settings
           </button>
         </div>
       </form>

@@ -66,7 +66,7 @@ export const CATEGORY_META: Record<
   WorkCategory,
   {
     label: string;
-    hindiLabel: string;
+    subtitle: string;
     color: string;
     bg: string;
     border: string;
@@ -74,21 +74,21 @@ export const CATEGORY_META: Record<
 > = {
   video: {
     label: "Video",
-    hindiLabel: "Video Work",
+    subtitle: "Video Production",
     color: "#2563EB",
     bg: "#EFF6FF",
     border: "#BFDBFE",
   },
   graphic: {
     label: "Graphic",
-    hindiLabel: "Graphic / Post",
+    subtitle: "Graphics & Posters",
     color: "#D97706",
     bg: "#FFFBEB",
     border: "#FDE68A",
   },
   reel: {
     label: "Reel",
-    hindiLabel: "Reels / Shorts",
+    subtitle: "Reels & Shorts",
     color: "#E11D48",
     bg: "#FFF1F2",
     border: "#FECDD3",
@@ -108,35 +108,35 @@ export const ROLE_META: Record<
   admin: {
     label: "Admin",
     shortLabel: "Admin",
-    description: "Targets set karega, team ID/password banayega, sab manage karega",
+    description: "Sets targets, creates team IDs & passwords, and manages all entries",
     color: "#C84B31",
     bg: "#FDF2F0",
   },
   video: {
     label: "Video Team",
     shortLabel: "Video",
-    description: "Video kitne banaye uski entry dalega",
+    description: "Logs completed video count and production updates",
     color: "#2563EB",
     bg: "#EFF6FF",
   },
   graphic: {
     label: "Graphic Team",
     shortLabel: "Graphic",
-    description: "Graphic / Post kitne banaye uski entry dalega",
+    description: "Logs completed graphics and creative posts",
     color: "#D97706",
     bg: "#FFFBEB",
   },
   reel: {
     label: "Reel Team",
     shortLabel: "Reel",
-    description: "Reels kitni banayi uski entry dalega",
+    description: "Logs completed reels and short-form videos",
     color: "#E11D48",
     bg: "#FFF1F2",
   },
   posting: {
     label: "Posting Team",
     shortLabel: "Posting",
-    description: "Aaj kitne Video, Graphic, Reel post hue uski entry dalega",
+    description: "Logs how many Videos, Graphics, and Reels were published today",
     color: "#059669",
     bg: "#ECFDF5",
   },

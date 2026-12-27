@@ -1,14 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import {
-  Flame,
-  Eye,
-  EyeOff,
-  LogIn,
-  AlertCircle,
-  Users,
-} from "lucide-react";
+import { Flame, Eye, EyeOff, LogIn, AlertCircle, Users } from "lucide-react";
 import { ROLE_META, TeamMember } from "@/types/tracker";
 
 interface LoginViewProps {
@@ -33,12 +26,12 @@ export default function LoginView({ melaName, team, onLogin }: LoginViewProps) {
     );
 
     if (!matched) {
-      setError("Invalid Login ID ya Password. Please check karein.");
+      setError("Invalid Login ID or Password. Please try again.");
       return;
     }
 
     if (!matched.active) {
-      setError("Ye account Admin dwara disable kiya gaya hai.");
+      setError("This account has been disabled by an Admin.");
       return;
     }
 
@@ -66,10 +59,10 @@ export default function LoginView({ melaName, team, onLogin }: LoginViewProps) {
           </div>
         </div>
 
-        <h1 className="login-heading">Team Login</h1>
+        <h1 className="login-heading">Team Sign In</h1>
         <p className="login-sub">
-          Apni Login ID aur Password daalein — Video, Graphic, Reel ya Posting
-          entry ke liye.
+          Enter your Login ID and Password to log Video, Graphic, Reel, or
+          Posting updates.
         </p>
 
         <form onSubmit={handleSubmit} className="stack-md">
@@ -82,7 +75,7 @@ export default function LoginView({ melaName, team, onLogin }: LoginViewProps) {
 
           <div className="form-group">
             <label htmlFor="login-id" className="form-label">
-              Team Login ID
+              Login ID
             </label>
             <input
               id="login-id"
@@ -106,7 +99,7 @@ export default function LoginView({ melaName, team, onLogin }: LoginViewProps) {
                 type={showPassword ? "text" : "password"}
                 className="input"
                 style={{ paddingRight: "42px" }}
-                placeholder="Password daalein"
+                placeholder="Enter password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 autoComplete="current-password"
@@ -141,7 +134,7 @@ export default function LoginView({ melaName, team, onLogin }: LoginViewProps) {
             className="btn btn-primary btn-full"
           >
             <LogIn size={17} />
-            Login Karein
+            Sign In
           </button>
         </form>
 

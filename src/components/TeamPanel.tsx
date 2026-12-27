@@ -44,7 +44,6 @@ export default function TeamPanel({
 }: TeamPanelProps) {
   const isAdmin = currentUser.role === "admin";
 
-  // Add form state
   const [name, setName] = useState("");
   const [loginId, setLoginId] = useState("");
   const [password, setPassword] = useState("");
@@ -53,7 +52,6 @@ export default function TeamPanel({
   const [canManageTeam, setCanManageTeam] = useState(false);
   const [error, setError] = useState("");
 
-  // Password reveal & inline editing state
   const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editForm, setEditForm] = useState<{
@@ -91,19 +89,19 @@ export default function TeamPanel({
 
     const cleanId = loginId.trim().toLowerCase().replace(/\s+/g, "");
     if (!name.trim()) {
-      setError("Member ka naam daalein.");
+      setError("Please enter the member's name.");
       return;
     }
     if (!cleanId) {
-      setError("Login ID zaroori hai.");
+      setError("Login ID is required.");
       return;
     }
     if (team.some((m) => m.loginId.toLowerCase() === cleanId)) {
-      setError(`Login ID "${cleanId}" pehle se bana hua hai.`);
+      setError(`Login ID "${cleanId}" is already in use.`);
       return;
     }
     if (password.trim().length < 3) {
-      setError("Password kam se kam 3 characters ka rakhein.");
+      setError("Password must be at least 3 characters long.");
       return;
     }
 
@@ -142,8 +140,12 @@ export default function TeamPanel({
     setEditError("");
 
     const cleanId = editForm.loginId.trim().toLowerCase().replace(/\s+/g, "");
-    if (!editForm.name.trim() || !cleanId || editForm.password.trim().length < 3) {
-      setEditError("Naam, Login ID, aur kam se kam 3-digit Password zaroori hai.");
+    if (
+      !editForm.name.trim() ||
+      !cleanId ||
+      editForm.password.trim().length < 3
+    ) {
+      setEditError("Name, Login ID, and a 3+ character Password are required.");
       return;
     }
 
@@ -151,7 +153,7 @@ export default function TeamPanel({
       (m) => m.id !== id && m.loginId.toLowerCase() === cleanId
     );
     if (duplicate) {
-      setEditError(`Login ID "${cleanId}" kisi aur member ke paas hai.`);
+      setEditError(`Login ID "${cleanId}" is already assigned to another member.`);
       return;
     }
 
@@ -185,7 +187,7 @@ export default function TeamPanel({
     const text = buildShareText(m);
     try {
       await navigator.clipboard.writeText(text);
-      onCopySuccess(`${m.name} ka Link + ID/Pass copy ho gaya!`);
+      onCopySuccess(`Copied login link & credentials for ${m.name}!`);
     } catch {
       onCopySuccess(`ID: ${m.loginId} | Pass: ${m.password}`);
     }
@@ -200,7 +202,9 @@ export default function TeamPanel({
     window.open(url, "_blank", "noopener,noreferrer");
   };
 
-  const activeAdminCount = team.filter((m) => m.role === "admin" && m.active).length;
+  const activeAdminCount = team.filter(
+    (m) => m.role === "admin" && m.active
+  ).length;
   const assignableRoles = isAdmin
     ? ROLES
     : ROLES.filter((r) => r !== "admin");
@@ -209,10 +213,10 @@ export default function TeamPanel({
     <div className="stack-lg">
       <div className="section-header">
         <div>
-          <h1 className="section-title">Team & ID / Password Power</h1>
+          <h1 className="section-title">Team & Login Credentials</h1>
           <p className="section-sub">
-            Naye team member ka ID & Password banayein, kisi ka bhi password
-            change karein, aur 1 click me WhatsApp par bhejein.
+            Create team Login IDs & Passwords, update credentials anytime, and
+            share them on WhatsApp in one click.
           </p>
         </div>
       </div>
@@ -231,7 +235,7 @@ export default function TeamPanel({
             }}
           >
             <h2 style={{ fontSize: "1.08rem", fontWeight: 800 }}>
-              Naya Team ID / Password Banao
+              Create New Team Member
             </h2>
             <button
               type="button"
@@ -239,7 +243,7 @@ export default function TeamPanel({
               onClick={autoGenerateCreds}
             >
               <Wand2 size={14} />
-              Auto ID & Pass
+              Auto-Generate ID & Pass
             </button>
           </div>
 
@@ -253,7 +257,7 @@ export default function TeamPanel({
 
             <div className="form-group">
               <label htmlFor="member-name" className="form-label">
-                Member Ka Naam
+                Member Name
               </label>
               <input
                 id="member-name"
@@ -267,7 +271,7 @@ export default function TeamPanel({
             </div>
 
             <div className="form-group">
-              <label className="form-label">Kaam / Role Chunein</label>
+              <label className="form-label">Select Role</label>
               <div className="chip-row">
                 {assignableRoles.map((r) => {
                   const meta = ROLE_META[r];
@@ -281,7 +285,9 @@ export default function TeamPanel({
                       style={{
                         background: active ? meta.color : "var(--bg)",
                         color: active ? "#fff" : "var(--text)",
-                        borderColor: active ? meta.color : "var(--border-strong)",
+                        borderColor: active
+                          ? meta.color
+                          : "var(--border-strong)",
                       }}
                     >
                       {meta.label}
@@ -326,7 +332,7 @@ export default function TeamPanel({
 
             <div className="form-group">
               <label htmlFor="member-phone" className="form-label">
-                WhatsApp Number (Optional — direct share ke liye)
+                WhatsApp Number (Optional — for direct sharing)
               </label>
               <input
                 id="member-phone"
@@ -347,11 +353,11 @@ export default function TeamPanel({
                 />
                 <div>
                   <div style={{ fontSize: "0.84rem", fontWeight: 700 }}>
-                    Team ID / Password Banane Ki Power Do
+                    Allow Creating & Editing Team IDs / Passwords
                   </div>
                   <div className="form-hint">
-                    On karne par ye member bhi naye team members ka ID aur
-                    Password bana aur edit kar sakega.
+                    When enabled, this member can also create and edit login
+                    credentials for other team members.
                   </div>
                 </div>
               </label>
@@ -363,7 +369,7 @@ export default function TeamPanel({
               className="btn btn-primary btn-full"
             >
               <UserPlus size={16} />
-              Team Member Save Karein
+              Save Team Member
             </button>
           </form>
         </div>
@@ -372,11 +378,11 @@ export default function TeamPanel({
         <div className="card">
           <div style={{ marginBottom: 14 }}>
             <h2 style={{ fontSize: "1.08rem", fontWeight: 800 }}>
-              Sabhi Team Members ({team.length})
+              All Team Members ({team.length})
             </h2>
             <p className="form-hint">
-              Pencil icon se ID/Password edit karein, WhatsApp icon se turant
-              bhejein.
+              Click Edit ID/Pass to update credentials, or WhatsApp to share
+              instantly.
             </p>
           </div>
 
@@ -421,7 +427,7 @@ export default function TeamPanel({
 
                     <div className="grid-2">
                       <div className="form-group">
-                        <label className="form-label">Naam</label>
+                        <label className="form-label">Name</label>
                         <input
                           type="text"
                           className="input"
@@ -460,7 +466,10 @@ export default function TeamPanel({
                           className="input mono"
                           value={editForm.loginId}
                           onChange={(e) =>
-                            setEditForm({ ...editForm, loginId: e.target.value })
+                            setEditForm({
+                              ...editForm,
+                              loginId: e.target.value,
+                            })
                           }
                         />
                       </div>
@@ -506,7 +515,7 @@ export default function TeamPanel({
                           }
                         />
                         <span style={{ fontSize: "0.82rem", fontWeight: 700 }}>
-                          Team ID / Password Banane Ki Power Do
+                          Allow Creating & Editing Team IDs / Passwords
                         </span>
                       </label>
                     )}
@@ -516,7 +525,7 @@ export default function TeamPanel({
                       className="btn btn-primary btn-sm"
                       onClick={() => saveEdit(m.id)}
                     >
-                      <Check size={14} /> Changes Save Karein
+                      <Check size={14} /> Save Changes
                     </button>
                   </div>
                 );
@@ -572,7 +581,7 @@ export default function TeamPanel({
                               color: "var(--accent)",
                             }}
                           >
-                            <ShieldCheck size={12} /> ID/Pass Power
+                            <ShieldCheck size={12} /> Team Manager
                           </span>
                         )}
                         {!m.active && (
@@ -610,7 +619,8 @@ export default function TeamPanel({
                         }}
                       >
                         <span>
-                          Pass: <strong>{isRevealed ? m.password : "••••"}</strong>
+                          Pass:{" "}
+                          <strong>{isRevealed ? m.password : "••••"}</strong>
                         </span>
                         <button
                           type="button"
@@ -619,7 +629,11 @@ export default function TeamPanel({
                           onClick={() => toggleReveal(m.id)}
                           title={isRevealed ? "Hide" : "Show"}
                         >
-                          {isRevealed ? <EyeOff size={13} /> : <Eye size={13} />}
+                          {isRevealed ? (
+                            <EyeOff size={13} />
+                          ) : (
+                            <Eye size={13} />
+                          )}
                         </button>
                       </div>
                     </div>

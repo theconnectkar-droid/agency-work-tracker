@@ -39,7 +39,13 @@ interface OverviewBoardProps {
 
 const CATEGORIES: WorkCategory[] = ["video", "graphic", "reel"];
 
-function CategoryIcon({ category, size = 20 }: { category: WorkCategory; size?: number }) {
+function CategoryIcon({
+  category,
+  size = 20,
+}: {
+  category: WorkCategory;
+  size?: number;
+}) {
   if (category === "video") return <Video size={size} />;
   if (category === "graphic") return <ImageIcon size={size} />;
   return <Clapperboard size={size} />;
@@ -76,8 +82,10 @@ export default function OverviewBoard({
       .filter((e) => e.category === cat && e.kind === "posted")
       .reduce((sum, e) => sum + e.count, 0);
     const readyToPost = Math.max(0, created - posted);
-    const createdPct = target > 0 ? Math.min(100, Math.round((created / target) * 100)) : 0;
-    const postedPct = target > 0 ? Math.min(100, Math.round((posted / target) * 100)) : 0;
+    const createdPct =
+      target > 0 ? Math.min(100, Math.round((created / target) * 100)) : 0;
+    const postedPct =
+      target > 0 ? Math.min(100, Math.round((posted / target) * 100)) : 0;
     return { target, created, posted, readyToPost, createdPct, postedPct };
   };
 
@@ -96,7 +104,9 @@ export default function OverviewBoard({
   const teamStats = team
     .filter((m) => m.active)
     .map((member) => {
-      const memberEntries = scopedEntries.filter((e) => e.memberId === member.id);
+      const memberEntries = scopedEntries.filter(
+        (e) => e.memberId === member.id
+      );
       const totalCreated = memberEntries
         .filter((e) => e.kind === "created")
         .reduce((s, e) => s + e.count, 0);
@@ -117,29 +127,36 @@ export default function OverviewBoard({
         <div>
           <h1 className="section-title">
             {scope === "daily"
-              ? `Aaj Ka Hisaab (${formatReadableDate(selectedDate)})`
-              : `${settings.melaName} — Overall`}
+              ? `Today's Overview (${formatReadableDate(selectedDate)})`
+              : `${settings.melaName} — Overall Progress`}
           </h1>
           <p className="section-sub">
-            Target vs Bana (Team) vs Post Hua (Live) — ek nazar me.
+            Live summary of Targets, Created work, and Published posts.
           </p>
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            flexWrap: "wrap",
+          }}
+        >
           <div className="segmented" role="tablist" aria-label="View scope">
             <button
               type="button"
               className={`segmented-btn ${scope === "daily" ? "active" : ""}`}
               onClick={() => setScope("daily")}
             >
-              Aaj (Daily)
+              Daily
             </button>
             <button
               type="button"
               className={`segmented-btn ${scope === "overall" ? "active" : ""}`}
               onClick={() => setScope("overall")}
             >
-              Total Mela
+              Overall Event
             </button>
           </div>
 
@@ -150,7 +167,7 @@ export default function OverviewBoard({
               onClick={onGoToTeam}
             >
               <UserPlus size={16} />
-              Team ID/Pass Banao
+              Create Team ID/Pass
             </button>
           )}
 
@@ -164,7 +181,7 @@ export default function OverviewBoard({
             onClick={onGoToAddWork}
           >
             <Plus size={16} />
-            {currentUser.role === "posting" ? "Post Hua Daalo" : "Work Daalo"}
+            {currentUser.role === "posting" ? "Log Posted" : "Log Work"}
           </button>
         </div>
       </div>
@@ -182,7 +199,7 @@ export default function OverviewBoard({
 
         <div className="kpi-card">
           <div className="kpi-label">
-            <span>Total Bana</span>
+            <span>Total Created</span>
             <CheckCircle2 size={16} color="var(--video)" />
           </div>
           <div className="kpi-value" style={{ color: "var(--video)" }}>
@@ -190,14 +207,14 @@ export default function OverviewBoard({
           </div>
           <div className="kpi-hint">
             {totals.target > 0
-              ? `${Math.round((totals.created / totals.target) * 100)}% target ready`
-              : "Team created"}
+              ? `${Math.round((totals.created / totals.target) * 100)}% of target ready`
+              : "Completed by team"}
           </div>
         </div>
 
         <div className="kpi-card">
           <div className="kpi-label">
-            <span>Aaj Post Hua</span>
+            <span>Total Posted</span>
             <Send size={16} color="var(--posting)" />
           </div>
           <div className="kpi-value" style={{ color: "var(--posting)" }}>
@@ -205,7 +222,7 @@ export default function OverviewBoard({
           </div>
           <div className="kpi-hint">
             {totals.target > 0
-              ? `${Math.round((totals.posted / totals.target) * 100)}% published`
+              ? `${Math.round((totals.posted / totals.target) * 100)}% published live`
               : "Published live"}
           </div>
         </div>
@@ -218,7 +235,7 @@ export default function OverviewBoard({
           <div className="kpi-value" style={{ color: "var(--graphic)" }}>
             {totals.readyToPost}
           </div>
-          <div className="kpi-hint">Posting ke liye pending</div>
+          <div className="kpi-hint">Created and waiting to be posted</div>
         </div>
       </div>
 
@@ -248,7 +265,7 @@ export default function OverviewBoard({
                   </div>
                   <div>
                     <div className="cat-name">{meta.label}</div>
-                    <div className="cat-hindi">{meta.hindiLabel}</div>
+                    <div className="cat-hindi">{meta.subtitle}</div>
                   </div>
                 </div>
                 <span className="ready-badge">
@@ -265,7 +282,7 @@ export default function OverviewBoard({
                   <div className="cat-metric-num" style={{ color: meta.color }}>
                     {stats.created}
                   </div>
-                  <div className="cat-metric-lbl">Bana</div>
+                  <div className="cat-metric-lbl">Created</div>
                 </div>
                 <div className="cat-metric">
                   <div
@@ -274,13 +291,13 @@ export default function OverviewBoard({
                   >
                     {stats.posted}
                   </div>
-                  <div className="cat-metric-lbl">Post Hua</div>
+                  <div className="cat-metric-lbl">Posted</div>
                 </div>
               </div>
 
               <div className="progress-block">
                 <div className="progress-row">
-                  <span>Bana</span>
+                  <span>Created</span>
                   <span className="mono">{stats.createdPct}%</span>
                 </div>
                 <div className="progress-track">
@@ -296,7 +313,7 @@ export default function OverviewBoard({
 
               <div className="progress-block">
                 <div className="progress-row">
-                  <span>Post Hua</span>
+                  <span>Posted</span>
                   <span className="mono" style={{ color: "var(--posting)" }}>
                     {stats.postedPct}%
                   </span>
@@ -312,7 +329,6 @@ export default function OverviewBoard({
                 </div>
               </div>
 
-              {/* 1-Tap Quick Actions right on the card */}
               {(canQuickCreate || canQuickPost) && (
                 <div style={{ display: "flex", gap: 8, paddingTop: 4 }}>
                   {canQuickCreate && (
@@ -322,7 +338,7 @@ export default function OverviewBoard({
                       style={{ flex: 1 }}
                       onClick={() => onQuickAdd("created", cat)}
                     >
-                      +1 {meta.label} Bana
+                      +1 {meta.label} Created
                     </button>
                   )}
                   {canQuickPost && (
@@ -332,7 +348,7 @@ export default function OverviewBoard({
                       style={{ flex: 1 }}
                       onClick={() => onQuickAdd("posted", cat)}
                     >
-                      +1 Post Hua
+                      +1 Posted
                     </button>
                   )}
                 </div>
@@ -347,10 +363,10 @@ export default function OverviewBoard({
         <div className="card">
           <div style={{ marginBottom: 14 }}>
             <h2 style={{ fontSize: "1.05rem", fontWeight: 800 }}>
-              Team Hisaab ({scope === "daily" ? "Aaj" : "Total"})
+              Team Performance ({scope === "daily" ? "Daily" : "Overall"})
             </h2>
             <p className="form-hint">
-              Kisne kitne banaye aur kitne post kiye.
+              Items created and published by each team member.
             </p>
           </div>
           <div className="table-wrap">
@@ -359,8 +375,8 @@ export default function OverviewBoard({
                 <tr>
                   <th>Member</th>
                   <th>Role</th>
-                  <th>Bana</th>
-                  <th>Post Hua</th>
+                  <th>Created</th>
+                  <th>Posted</th>
                 </tr>
               </thead>
               <tbody>
@@ -403,15 +419,15 @@ export default function OverviewBoard({
         <div className="card">
           <div style={{ marginBottom: 14 }}>
             <h2 style={{ fontSize: "1.05rem", fontWeight: 800 }}>
-              Recent Entries ({sortedRecent.length})
+              Recent Activity ({sortedRecent.length})
             </h2>
-            <p className="form-hint">Latest updates</p>
+            <p className="form-hint">Latest production and posting entries.</p>
           </div>
 
           {sortedRecent.length === 0 ? (
             <div className="empty-state">
-              Abhi koi entry nahi hai. Upar +1 button ya Work Daalo par click
-              karein.
+              No entries yet. Tap any +1 button above or click Log Work to add
+              an entry.
             </div>
           ) : (
             <div className="feed-list">
@@ -428,7 +444,9 @@ export default function OverviewBoard({
                       <div
                         className="feed-count-box"
                         style={{
-                          background: isPosted ? "var(--posting-bg)" : catMeta.bg,
+                          background: isPosted
+                            ? "var(--posting-bg)"
+                            : catMeta.bg,
                           color: isPosted ? "var(--posting)" : catMeta.color,
                         }}
                       >
@@ -443,10 +461,12 @@ export default function OverviewBoard({
                               background: isPosted
                                 ? "var(--posting-bg)"
                                 : catMeta.bg,
-                              color: isPosted ? "var(--posting)" : catMeta.color,
+                              color: isPosted
+                                ? "var(--posting)"
+                                : catMeta.color,
                             }}
                           >
-                            {isPosted ? "POST HUA" : "BANA"} · {catMeta.label}
+                            {isPosted ? "POSTED" : "CREATED"} · {catMeta.label}
                           </span>
                           <span>{entry.memberName}</span>
                           {entry.platform && <span>· {entry.platform}</span>}
@@ -466,7 +486,7 @@ export default function OverviewBoard({
                               fontWeight: 600,
                             }}
                           >
-                            Post Link <ExternalLink size={12} />
+                            View Post <ExternalLink size={12} />
                           </a>
                         )}
                       </div>

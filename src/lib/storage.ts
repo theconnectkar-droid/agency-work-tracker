@@ -261,7 +261,7 @@ export function exportEntriesToCSV(entries: WorkEntry[], melaName: string): void
 
   const rows = entries.map((e) => [
     e.date,
-    e.kind === "created" ? "Created (Bana)" : "Posted (Post Hua)",
+    e.kind === "created" ? "Created" : "Posted",
     e.category.toUpperCase(),
     e.count,
     e.title,

@@ -101,12 +101,15 @@ export default function MelaTrackerApp() {
     }));
     notify(
       entryData.kind === "posted"
-        ? `+${entryData.count} ${CATEGORY_META[entryData.category].label} Post Hua save!`
-        : `+${entryData.count} ${CATEGORY_META[entryData.category].label} Bana save!`
+        ? `Saved +${entryData.count} ${CATEGORY_META[entryData.category].label} Posted!`
+        : `Saved +${entryData.count} ${CATEGORY_META[entryData.category].label} Created!`
     );
   };
 
-  const handleQuickAdd = (kind: "created" | "posted", category: WorkCategory) => {
+  const handleQuickAdd = (
+    kind: "created" | "posted",
+    category: WorkCategory
+  ) => {
     if (!currentUser) return;
     handleAddEntry({
       kind,
@@ -114,8 +117,8 @@ export default function MelaTrackerApp() {
       count: 1,
       title:
         kind === "posted"
-          ? `1 ${CATEGORY_META[category].label} Post Hua`
-          : `1 ${CATEGORY_META[category].label} Bana`,
+          ? `1 ${CATEGORY_META[category].label} Posted`
+          : `1 ${CATEGORY_META[category].label} Created`,
       platform: kind === "posted" ? "Instagram" : undefined,
       date: selectedDate,
       memberId: currentUser.id,
@@ -129,7 +132,7 @@ export default function MelaTrackerApp() {
       ...prev,
       entries: prev.entries.filter((e) => e.id !== id),
     }));
-    notify("Entry hata di gayi.");
+    notify("Entry deleted.");
   };
 
   const handleSaveSettings = (nextSettings: MelaSettings) => {
@@ -137,7 +140,7 @@ export default function MelaTrackerApp() {
       ...prev,
       settings: nextSettings,
     }));
-    notify("Targets save ho gaye!");
+    notify("Targets and settings saved!");
   };
 
   const handleAddMember = (memberData: Omit<TeamMember, "id" | "createdAt">) => {
@@ -150,7 +153,7 @@ export default function MelaTrackerApp() {
       ...prev,
       team: [...prev.team, newMember],
     }));
-    notify(`${newMember.name} ka ID/Password ban gaya!`);
+    notify(`Created login credentials for ${newMember.name}!`);
   };
 
   const handleUpdateMember = (
@@ -161,7 +164,7 @@ export default function MelaTrackerApp() {
       ...prev,
       team: prev.team.map((m) => (m.id === id ? { ...m, ...updates } : m)),
     }));
-    notify("Member ID / Password update ho gaya!");
+    notify("Member credentials updated!");
   };
 
   const handleToggleActive = (id: string) => {
@@ -171,7 +174,7 @@ export default function MelaTrackerApp() {
         m.id === id ? { ...m, active: !m.active } : m
       ),
     }));
-    notify("Member status update ho gaya.");
+    notify("Member status updated.");
   };
 
   const handleDeleteMember = (id: string) => {
@@ -179,45 +182,48 @@ export default function MelaTrackerApp() {
       ...prev,
       team: prev.team.filter((m) => m.id !== id),
     }));
-    notify("Team member delete ho gaya.");
+    notify("Team member removed.");
   };
 
   const handleImportState = (next: TrackerState) => {
     setState(next);
     saveTrackerState(next);
-    notify("Backup data restore ho gaya!");
+    notify("Backup data restored!");
   };
 
   const handleClearEntries = () => {
     if (
       typeof window !== "undefined" &&
       !window.confirm(
-        "Kya aap saari work entries clear karna chahte hain? Team aur Targets safe rahenge."
+        "Clear all work entries? Your team members and targets will be kept."
       )
     ) {
       return;
     }
     updateState((prev) => ({ ...prev, entries: [] }));
-    notify("Saari work entries clear ho gayi.");
+    notify("All work entries cleared.");
   };
 
   const handleResetDemo = () => {
     if (
       typeof window !== "undefined" &&
-      !window.confirm("Default demo data wapas load karein?")
+      !window.confirm("Reset everything back to default demo data?")
     ) {
       return;
     }
     const fresh = createInitialState();
     setState(fresh);
     saveTrackerState(fresh);
-    notify("Default demo data reset ho gaya.");
+    notify("Default demo data restored.");
   };
 
   if (!hydrated) {
     return (
       <div className="login-shell">
-        <div className="card" style={{ padding: "28px 36px", textAlign: "center" }}>
+        <div
+          className="card"
+          style={{ padding: "28px 36px", textAlign: "center" }}
+        >
           <div style={{ fontWeight: 700 }}>Loading Mela Work Tracker...</div>
         </div>
       </div>
@@ -241,19 +247,19 @@ export default function MelaTrackerApp() {
   const tabs: { id: ActiveTab; label: string; icon: React.ReactNode }[] = [
     {
       id: "overview",
-      label: "Aaj Ka Hisaab",
+      label: "Dashboard",
       icon: <LayoutDashboard size={16} />,
     },
     {
       id: "add",
-      label: currentUser.role === "posting" ? "Post Hua (+)" : "Work Daalo (+)",
+      label: currentUser.role === "posting" ? "Log Posted" : "Log Work",
       icon: <PlusSquare size={16} />,
     },
     ...(canManageTeam
       ? [
           {
             id: "team" as ActiveTab,
-            label: "Team & ID/Pass",
+            label: "Team & IDs",
             icon: <Users size={16} />,
           },
         ]
@@ -269,7 +275,7 @@ export default function MelaTrackerApp() {
       : []),
     {
       id: "reports",
-      label: "Report",
+      label: "Reports",
       icon: <FileBarChart2 size={16} />,
     },
   ];

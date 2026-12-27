@@ -101,8 +101,8 @@ export default function WorkEntryPanel({
     const catLabel = CATEGORY_META[effectiveCategory].label;
     const defaultTitle =
       effectiveKind === "posted"
-        ? `${safeCount} ${catLabel} Post Hua (${platform})`
-        : `${safeCount} ${catLabel} Bana`;
+        ? `${safeCount} ${catLabel} Posted (${platform})`
+        : `${safeCount} ${catLabel} Created`;
 
     onAddEntry({
       kind: effectiveKind,
@@ -137,14 +137,14 @@ export default function WorkEntryPanel({
         <div>
           <h1 className="section-title">
             {effectiveKind === "posted"
-              ? "Aaj Kitne Post Hue (1-Tap Entry)"
+              ? "Published Today (1-Tap Entry)"
               : lockedCategory
-              ? `${CATEGORY_META[lockedCategory].label} Bana (1-Tap Entry)`
+              ? `${CATEGORY_META[lockedCategory].label} Created (1-Tap Entry)`
               : "Quick Work & Posting Entry"}
           </h1>
           <p className="section-sub">
-            Bas number par tap karein — entry turant save ho jayegi (
-            {formatReadableDate(selectedDate)}).
+            Tap any number to save immediately for{" "}
+            {formatReadableDate(selectedDate)}.
           </p>
         </div>
 
@@ -164,7 +164,6 @@ export default function WorkEntryPanel({
       {/* Main 1-Tap Entry Card */}
       <div className="grid-2" style={{ alignItems: "start" }}>
         <div className="card stack-md">
-          {/* Admin toggle between Bana vs Post Hua */}
           {isAdmin && (
             <div className="segmented" style={{ alignSelf: "flex-start" }}>
               <button
@@ -174,7 +173,7 @@ export default function WorkEntryPanel({
                 }`}
                 onClick={() => setEntryKind("created")}
               >
-                Bana (Team Work)
+                Created (Production)
               </button>
               <button
                 type="button"
@@ -183,16 +182,15 @@ export default function WorkEntryPanel({
                 }`}
                 onClick={() => setEntryKind("posted")}
               >
-                Post Hua (Live)
+                Posted (Published)
               </button>
             </div>
           )}
 
-          {/* Category Picker (Posting & Admin can switch; Video/Graphic/Reel locked to their own) */}
           {(!lockedCategory || effectiveKind === "posted") && (
             <div className="form-group">
               <label className="form-label">
-                1. Category Chunein (Video / Graphic / Reel)
+                1. Select Category (Video / Graphic / Reel)
               </label>
               <div
                 style={{
@@ -268,10 +266,13 @@ export default function WorkEntryPanel({
             }}
           >
             <div>
-              <div className="mono" style={{ fontSize: "1.3rem", fontWeight: 800 }}>
+              <div
+                className="mono"
+                style={{ fontSize: "1.3rem", fontWeight: 800 }}
+              >
                 {activeStats.target}
               </div>
-              <div className="form-hint">Aaj Target</div>
+              <div className="form-hint">Daily Target</div>
             </div>
             <div>
               <div
@@ -284,7 +285,7 @@ export default function WorkEntryPanel({
               >
                 {activeStats.created}
               </div>
-              <div className="form-hint">Bana</div>
+              <div className="form-hint">Created</div>
             </div>
             <div>
               <div
@@ -297,14 +298,14 @@ export default function WorkEntryPanel({
               >
                 {activeStats.posted}
               </div>
-              <div className="form-hint">Post Hua</div>
+              <div className="form-hint">Posted</div>
             </div>
           </div>
 
           {/* Platform Quick Chips (only for Posting) */}
           {effectiveKind === "posted" && (
             <div className="form-group">
-              <label className="form-label">2. Kahan Post Hua?</label>
+              <label className="form-label">2. Select Platform</label>
               <div className="chip-row">
                 {PLATFORMS.map((p) => (
                   <button
@@ -322,11 +323,14 @@ export default function WorkEntryPanel({
 
           {/* BIG 1-TAP BUTTONS */}
           <div className="form-group">
-            <label className="form-label" style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <label
+              className="form-label"
+              style={{ display: "flex", alignItems: "center", gap: 6 }}
+            >
               <Zap size={15} color="var(--accent)" />
               {effectiveKind === "posted"
-                ? `Kitne ${activeCatMeta.label} Post Hue? (Tap karein)`
-                : `Kitne ${activeCatMeta.label} Banaye? (Tap karein)`}
+                ? `How many ${activeCatMeta.label}s were posted? (Tap to add)`
+                : `How many ${activeCatMeta.label}s were created? (Tap to add)`}
             </label>
             <div className="quick-tap-grid">
               {QUICK_COUNTS.map((n) => (
@@ -340,7 +344,7 @@ export default function WorkEntryPanel({
                 >
                   +{n}
                   <span>
-                    {effectiveKind === "posted" ? "Post Hua" : "Bana"}
+                    {effectiveKind === "posted" ? "Posted" : "Created"}
                   </span>
                 </button>
               ))}
@@ -401,13 +405,13 @@ export default function WorkEntryPanel({
             >
               {effectiveKind === "posted" ? (
                 <>
-                  <Send size={16} /> +{customCount} {activeCatMeta.label} Post
-                  Hua Save
+                  <Send size={16} /> Save +{customCount} {activeCatMeta.label}{" "}
+                  Posted
                 </>
               ) : (
                 <>
-                  <PlusCircle size={16} /> +{customCount} {activeCatMeta.label}{" "}
-                  Bana Save
+                  <PlusCircle size={16} /> Save +{customCount}{" "}
+                  {activeCatMeta.label} Created
                 </>
               )}
             </button>
@@ -420,10 +424,14 @@ export default function WorkEntryPanel({
               className="btn btn-ghost btn-sm"
               onClick={() => setShowDetails((prev) => !prev)}
             >
-              {showDetails ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+              {showDetails ? (
+                <ChevronUp size={15} />
+              ) : (
+                <ChevronDown size={15} />
+              )}
               {showDetails
-                ? "Optional details chhupayein"
-                : "Title / Note / Link add karna hai? (Optional)"}
+                ? "Hide optional details"
+                : "Add Title / Note / Link (Optional)"}
             </button>
 
             {showDetails && (
@@ -431,7 +439,7 @@ export default function WorkEntryPanel({
                 <input
                   type="text"
                   className="input"
-                  placeholder="Title (e.g. Gate Entry Reel / Food Zone Video)"
+                  placeholder="Title (e.g. Main Gate Promo Reel / Food Zone Video)"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                 />
@@ -439,7 +447,7 @@ export default function WorkEntryPanel({
                   <input
                     type="url"
                     className="input"
-                    placeholder="Post Link (https://instagram.com/...)"
+                    placeholder="Post URL (https://instagram.com/...)"
                     value={postLink}
                     onChange={(e) => setPostLink(e.target.value)}
                   />
@@ -460,17 +468,18 @@ export default function WorkEntryPanel({
         <div className="card">
           <div style={{ marginBottom: 14 }}>
             <h2 style={{ fontSize: "1.05rem", fontWeight: 800 }}>
-              {isAdmin ? "Aaj Ki Sabhi Entries" : "Aapki Aaj Ki Entries"} (
+              {isAdmin ? "All Entries Today" : "Your Entries Today"} (
               {myDayEntries.length})
             </h2>
             <p className="form-hint">
-              Galti se extra add ho gaya? Trash icon dabakar turant hata dein.
+              Added by mistake? Click the trash icon to remove an entry.
             </p>
           </div>
 
           {myDayEntries.length === 0 ? (
             <div className="empty-state">
-              Abhi koi entry nahi hai. Left me +1 / +2 / +5 par tap karein!
+              No entries yet for this date. Tap +1, +2, or +5 on the left to log
+              work.
             </div>
           ) : (
             <div className="feed-list">
@@ -501,7 +510,7 @@ export default function WorkEntryPanel({
                               color: isPost ? "var(--posting)" : catMeta.color,
                             }}
                           >
-                            {isPost ? "POST HUA" : "BANA"} · {catMeta.label}
+                            {isPost ? "POSTED" : "CREATED"} · {catMeta.label}
                           </span>
                           <span>{entry.memberName}</span>
                           {entry.platform && <span>· {entry.platform}</span>}
@@ -513,7 +522,7 @@ export default function WorkEntryPanel({
                       type="button"
                       className="btn btn-ghost btn-sm"
                       onClick={() => onDeleteEntry(entry.id)}
-                      title="Undo / Delete"
+                      title="Delete entry"
                     >
                       <Trash2 size={15} />
                     </button>

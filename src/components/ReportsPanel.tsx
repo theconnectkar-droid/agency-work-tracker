@@ -39,15 +39,24 @@ export default function ReportsPanel({
   onNotify,
 }: ReportsPanelProps) {
   const [dateFilter, setDateFilter] = useState<string>("");
-  const [categoryFilter, setCategoryFilter] = useState<"all" | WorkCategory>("all");
-  const [kindFilter, setKindFilter] = useState<"all" | "created" | "posted">("all");
+  const [categoryFilter, setCategoryFilter] = useState<"all" | WorkCategory>(
+    "all"
+  );
+  const [kindFilter, setKindFilter] = useState<"all" | "created" | "posted">(
+    "all"
+  );
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const filtered = state.entries
     .filter((e) => (dateFilter ? e.date === dateFilter : true))
-    .filter((e) => (categoryFilter === "all" ? true : e.category === categoryFilter))
+    .filter((e) =>
+      categoryFilter === "all" ? true : e.category === categoryFilter
+    )
     .filter((e) => (kindFilter === "all" ? true : e.kind === kindFilter))
-    .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
+    .sort(
+      (a, b) =>
+        b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)
+    );
 
   const totalCreated = filtered
     .filter((e) => e.kind === "created")
@@ -66,7 +75,7 @@ export default function ReportsPanel({
     a.download = `mela-tracker-backup-${getTodayISO()}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    onNotify("Backup JSON file download ho gayi!");
+    onNotify("Backup JSON file downloaded.");
   };
 
   const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -86,7 +95,7 @@ export default function ReportsPanel({
         }
         onImportState(parsed);
       } catch {
-        onNotify("JSON file read karne me error aaya.");
+        onNotify("Failed to read JSON backup file.");
       }
     };
     reader.readAsText(file);
@@ -99,8 +108,8 @@ export default function ReportsPanel({
         <div>
           <h1 className="section-title">Reports & Backup Sync</h1>
           <p className="section-sub">
-            Daily ya full Mela report filter karein, Excel (CSV) download karein,
-            ya JSON backup se devices sync karein.
+            Filter daily or full-event logs, download Excel CSV reports, or
+            sync data across devices using JSON backup.
           </p>
         </div>
 
@@ -206,9 +215,9 @@ export default function ReportsPanel({
                 setKindFilter(e.target.value as "all" | "created" | "posted")
               }
             >
-              <option value="all">All (Bana + Post Hua)</option>
-              <option value="created">Bana (Created)</option>
-              <option value="posted">Post Hua (Published)</option>
+              <option value="all">All (Created + Posted)</option>
+              <option value="created">Created</option>
+              <option value="posted">Posted</option>
             </select>
           </div>
 
@@ -227,10 +236,10 @@ export default function ReportsPanel({
               }}
             >
               <span>
-                Bana: <strong className="mono">{totalCreated}</strong>
+                Created: <strong className="mono">{totalCreated}</strong>
               </span>
               <span style={{ color: "var(--posting)" }}>
-                Post: <strong className="mono">{totalPosted}</strong>
+                Posted: <strong className="mono">{totalPosted}</strong>
               </span>
             </div>
           </div>
@@ -256,7 +265,7 @@ export default function ReportsPanel({
               {filtered.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="empty-state">
-                    Filter ke hisab se koi entry nahi mili.
+                    No matching entries found for the selected filters.
                   </td>
                 </tr>
               ) : (
@@ -278,7 +287,7 @@ export default function ReportsPanel({
                             color: isPosted ? "var(--posting)" : "var(--text)",
                           }}
                         >
-                          {isPosted ? "POST HUA" : "BANA"}
+                          {isPosted ? "POSTED" : "CREATED"}
                         </span>
                       </td>
                       <td>
@@ -319,7 +328,8 @@ export default function ReportsPanel({
             Admin Data Controls
           </h2>
           <p className="form-hint" style={{ marginBottom: 14 }}>
-            Naya Mela start karne se pehle demo entries clear kar sakte hain.
+            Clear sample entries before starting a new event while keeping your
+            team and targets intact.
           </p>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
             <button
