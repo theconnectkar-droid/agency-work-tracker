@@ -114,12 +114,22 @@ export interface AssignedTarget {
   createdAt: string;
 }
 
+export interface CustomTodo {
+  id: string;
+  title: string;
+  memberId: string;
+  date: string;
+  done: boolean;
+  createdAt: string;
+}
+
 export interface TrackerState {
   settings: MelaSettings;
   clients: ClientItem[];
   team: TeamMember[];
   entries: WorkEntry[];
   assignedTargets: AssignedTarget[];
+  todos: CustomTodo[];
   /** Map of YYYY-MM-DD -> list of memberIds marked On Leave that day */
   leaveDates: Record<string, string[]>;
   updatedAt?: string;

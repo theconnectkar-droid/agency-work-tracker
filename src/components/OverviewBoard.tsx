@@ -27,6 +27,7 @@ import {
   ApprovalStatus,
   AssignedTarget,
   ClientItem,
+  CustomTodo,
   MelaSettings,
   ROLE_META,
   TeamMember,
@@ -40,6 +41,7 @@ import {
   getMonthInfo,
   getWeekRange,
 } from "@/lib/storage";
+import TeamTodoBoard from "./TeamTodoBoard";
 
 type TrackerScope = "daily" | "weekly" | "monthly" | "overall";
 
@@ -49,6 +51,7 @@ interface OverviewBoardProps {
   team: TeamMember[];
   entries: WorkEntry[];
   assignedTargets: AssignedTarget[];
+  todos: CustomTodo[];
   leaveDates: Record<string, string[]>;
   selectedDate: string;
   searchQuery: string;
@@ -66,6 +69,15 @@ interface OverviewBoardProps {
     clientIdOverride?: string,
     memberIdOverride?: string
   ) => void;
+  onUndoLatestEntry: (
+    memberId: string,
+    kind: "created" | "posted",
+    category: WorkCategory,
+    clientId?: string
+  ) => void;
+  onAddTodo: (title: string) => void;
+  onToggleTodo: (id: string) => void;
+  onDeleteTodo: (id: string) => void;
   onDeleteEntry: (id: string) => void;
 }
 
@@ -89,6 +101,7 @@ export default function OverviewBoard({
   team,
   entries,
   assignedTargets,
+  todos,
   leaveDates,
   selectedDate,
   searchQuery,
@@ -101,6 +114,10 @@ export default function OverviewBoard({
   onToggleLeave,
   onUpdateApproval,
   onQuickAdd,
+  onUndoLatestEntry,
+  onAddTodo,
+  onToggleTodo,
+  onDeleteTodo,
   onDeleteEntry,
 }: OverviewBoardProps) {
   const [scope, setScope] = useState<TrackerScope>("daily");
@@ -688,6 +705,22 @@ export default function OverviewBoard({
 
       {/* Deadline & Unmet Target Alert Banner */}
       {renderDeadlineBanner()}
+
+      {/* Daily & Monthly Progress + Interactive Checkmark To-Do Board */}
+      <TeamTodoBoard
+        currentUser={currentUser}
+        settings={settings}
+        clients={clients}
+        entries={entries}
+        assignedTargets={assignedTargets}
+        todos={todos}
+        selectedDate={selectedDate}
+        onQuickAdd={onQuickAdd}
+        onUndoLatestEntry={onUndoLatestEntry}
+        onAddTodo={onAddTodo}
+        onToggleTodo={onToggleTodo}
+        onDeleteTodo={onDeleteTodo}
+      />
 
       {/* Instagram-Style Quick Action Story Strip */}
       <div className="story-strip" aria-label="Quick actions">

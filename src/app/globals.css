@@ -1497,6 +1497,90 @@ textarea {
   text-align: center;
 }
 
+/* ==================== INTERACTIVE TO-DO CHECKLIST ==================== */
+.todo-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 14px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.58);
+  border: 1.5px solid rgba(255, 255, 255, 0.85);
+  transition: all 0.16s ease;
+}
+
+.todo-row.done {
+  background: rgba(209, 250, 229, 0.52);
+  border-color: rgba(16, 185, 129, 0.35);
+}
+
+.todo-check-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  color: var(--text);
+  font-size: 0.9rem;
+  font-weight: 700;
+  flex: 1;
+}
+
+.todo-check-box {
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+  border: 2px solid var(--border-strong);
+  background: rgba(255, 255, 255, 0.9);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  transition: all 0.16s ease;
+}
+
+.todo-check-box.checked {
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  border-color: #059669;
+  color: #fff;
+  box-shadow: 0 4px 10px rgba(16, 185, 129, 0.35);
+}
+
+.todo-slot-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.todo-slot {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 12px;
+  border: 1.5px solid var(--border-strong);
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--text);
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.todo-slot:hover {
+  transform: translateY(-1px);
+  border-color: var(--accent);
+}
+
+.todo-slot.checked {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(16, 185, 129, 0.5);
+  color: #065f46;
+  text-decoration: line-through;
+}
+
 /* ==================== RESPONSIVE ==================== */
 @media (max-width: 1140px) {
   .glass-window {

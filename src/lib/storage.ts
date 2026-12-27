@@ -447,6 +447,7 @@ export function createInitialState(): TrackerState {
         createdAt: new Date().toISOString(),
       },
     ],
+    todos: [],
     leaveDates: {},
     updatedAt: new Date().toISOString(),
   };
@@ -529,6 +530,8 @@ export function normalizeState(parsed: TrackerState): TrackerState {
     ? parsed.assignedTargets
     : fallback.assignedTargets;
 
+  const todos = Array.isArray(parsed.todos) ? parsed.todos : [];
+
   return {
     ...parsed,
     settings: {
@@ -542,6 +545,7 @@ export function normalizeState(parsed: TrackerState): TrackerState {
     },
     clients,
     assignedTargets,
+    todos,
     leaveDates,
     updatedAt: parsed.updatedAt || new Date().toISOString(),
   };

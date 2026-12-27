@@ -280,6 +280,71 @@ export default function MelaTrackerApp() {
     notify("Assigned target removed.");
   };
 
+  const handleUndoLatestEntry = (
+    memberId: string,
+    kind: "created" | "posted",
+    category: WorkCategory,
+    clientId?: string
+  ) => {
+    updateState((prev) => {
+      const idx = prev.entries.findIndex(
+        (e) =>
+          e.date === selectedDate &&
+          e.memberId === memberId &&
+          e.kind === kind &&
+          e.category === category &&
+          (clientId ? e.clientId === clientId : true)
+      );
+      if (idx === -1) return prev;
+      const target = prev.entries[idx];
+      if (target.count > 1) {
+        const nextEntries = [...prev.entries];
+        nextEntries[idx] = { ...target, count: target.count - 1 };
+        return { ...prev, entries: nextEntries };
+      }
+      return {
+        ...prev,
+        entries: prev.entries.filter((_, i) => i !== idx),
+      };
+    });
+    notify("Unchecked 1 task.");
+  };
+
+  const handleAddTodo = (title: string) => {
+    if (!currentUser) return;
+    updateState((prev) => ({
+      ...prev,
+      todos: [
+        {
+          id: generateId("todo"),
+          title,
+          memberId: currentUser.id,
+          date: selectedDate,
+          done: false,
+          createdAt: new Date().toISOString(),
+        },
+        ...(prev.todos || []),
+      ],
+    }));
+    notify("To-do added!");
+  };
+
+  const handleToggleTodo = (id: string) => {
+    updateState((prev) => ({
+      ...prev,
+      todos: (prev.todos || []).map((t) =>
+        t.id === id ? { ...t, done: !t.done } : t
+      ),
+    }));
+  };
+
+  const handleDeleteTodo = (id: string) => {
+    updateState((prev) => ({
+      ...prev,
+      todos: (prev.todos || []).filter((t) => t.id !== id),
+    }));
+  };
+
   const handleUpdateApproval = (entryId: string, status: ApprovalStatus) => {
     updateState((prev) => ({
       ...prev,
@@ -781,6 +846,7 @@ export default function MelaTrackerApp() {
               team={state.team}
               entries={state.entries}
               assignedTargets={state.assignedTargets || []}
+              todos={state.todos || []}
               leaveDates={state.leaveDates}
               selectedDate={selectedDate}
               searchQuery={searchQuery}
@@ -793,6 +859,10 @@ export default function MelaTrackerApp() {
               onToggleLeave={handleToggleLeave}
               onUpdateApproval={handleUpdateApproval}
               onQuickAdd={handleQuickAdd}
+              onUndoLatestEntry={handleUndoLatestEntry}
+              onAddTodo={handleAddTodo}
+              onToggleTodo={handleToggleTodo}
+              onDeleteTodo={handleDeleteTodo}
               onDeleteEntry={handleDeleteEntry}
             />
           )}
