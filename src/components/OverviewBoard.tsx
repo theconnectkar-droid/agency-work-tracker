@@ -212,9 +212,41 @@ export default function OverviewBoard({
     }
   );
 
+  const activeClientObj =
+    clientFilter !== "all"
+      ? clients.find((c) => c.id === clientFilter) ?? null
+      : null;
+
+  const clientScopedTarget = activeClientObj
+    ? scope === "daily"
+      ? activeClientObj.dailyTarget ??
+        Math.max(1, Math.round(activeClientObj.monthlyTarget / 25))
+      : scope === "weekly"
+      ? activeClientObj.weeklyTarget ??
+        (activeClientObj.dailyTarget ??
+          Math.max(1, Math.round(activeClientObj.monthlyTarget / 25))) *
+          6
+      : scope === "monthly"
+      ? activeClientObj.monthlyTarget
+      : activeClientObj.monthlyTarget * 3
+    : null;
+
+  const effectiveTotalTarget =
+    clientScopedTarget !== null ? clientScopedTarget : totals.target;
+  const effectiveRemaining =
+    clientScopedTarget !== null
+      ? Math.max(0, clientScopedTarget - totals.created)
+      : totals.remainingToCreate;
   const trueTargetPct =
-    totals.target > 0
-      ? Math.round((totals.metAgainstTarget / totals.target) * 100)
+    effectiveTotalTarget > 0
+      ? Math.min(
+          100,
+          Math.round(
+            (clientScopedTarget !== null
+              ? totals.created / effectiveTotalTarget
+              : totals.metAgainstTarget / effectiveTotalTarget) * 100
+          )
+        )
       : 100;
 
   const scopeMultiplier =
@@ -249,7 +281,26 @@ export default function OverviewBoard({
           : isOnLeave
           ? 100
           : 0;
-      return { member, assigned, doneCount, remaining, pct, isOnLeave };
+
+      // Per-client breakdown for this team member
+      const clientMap = new Map<string, number>();
+      for (const e of mScopedEntries) {
+        const cName = e.clientName || "General";
+        clientMap.set(cName, (clientMap.get(cName) ?? 0) + e.count);
+      }
+      const clientBreakdown = Array.from(clientMap.entries()).map(
+        ([name, count]) => ({ name, count })
+      );
+
+      return {
+        member,
+        assigned,
+        doneCount,
+        remaining,
+        pct,
+        isOnLeave,
+        clientBreakdown,
+      };
     });
 
   const memberTaskRows = allMemberTaskRows.filter(({ member }) =>
@@ -701,11 +752,17 @@ export default function OverviewBoard({
       <div className="grid-4">
         <div className="kpi-card">
           <div className="kpi-label">
-            <span>{scopeShort} Target</span>
+            <span>
+              {activeClientObj
+                ? `${activeClientObj.name} (${scopeShort})`
+                : `${scopeShort} Target`}
+            </span>
           </div>
-          <div className="kpi-value">{totals.target}</div>
+          <div className="kpi-value">{effectiveTotalTarget}</div>
           <div className="kpi-hint">
-            {scope === "daily"
+            {activeClientObj
+              ? `Client ${scopeShort.toLowerCase()} target`
+              : scope === "daily"
               ? `Due ${deadlineInfo.formattedDeadline} · ${categories.length} categories`
               : `${scopeLabel} goal`}
           </div>
@@ -718,14 +775,14 @@ export default function OverviewBoard({
             {totals.created}
           </div>
           <div className="kpi-hint">
-            {totals.remainingToCreate === 0
+            {effectiveRemaining === 0
               ? "100% of target met"
               : `${trueTargetPct}% met · ${totals.approved} approved`}
           </div>
         </div>
         <div
           className={`kpi-card ${
-            totals.remainingToCreate > 0 && isDailyOverdue ? "error-tint" : ""
+            effectiveRemaining > 0 && isDailyOverdue ? "error-tint" : ""
           }`}
         >
           <div className="kpi-label">
@@ -733,9 +790,7 @@ export default function OverviewBoard({
             <Clock
               size={14}
               color={
-                totals.remainingToCreate > 0
-                  ? "var(--danger)"
-                  : "var(--posting)"
+                effectiveRemaining > 0 ? "var(--danger)" : "var(--posting)"
               }
             />
           </div>
@@ -743,15 +798,13 @@ export default function OverviewBoard({
             className="kpi-value"
             style={{
               color:
-                totals.remainingToCreate > 0
-                  ? "var(--danger)"
-                  : "var(--posting)",
+                effectiveRemaining > 0 ? "var(--danger)" : "var(--posting)",
             }}
           >
-            {totals.remainingToCreate}
+            {effectiveRemaining}
           </div>
           <div className="kpi-hint">
-            {totals.remainingToCreate === 0
+            {effectiveRemaining === 0
               ? "Target achieved!"
               : isDailyOverdue
               ? "Overdue — target missed"
@@ -805,7 +858,15 @@ export default function OverviewBoard({
 
         <div className="member-task-grid">
           {memberTaskRows.map(
-            ({ member, assigned, doneCount, remaining, pct, isOnLeave }) => {
+            ({
+              member,
+              assigned,
+              doneCount,
+              remaining,
+              pct,
+              isOnLeave,
+              clientBreakdown,
+            }) => {
               const rMeta = ROLE_META[member.role];
               const isDone = !isOnLeave && assigned > 0 && remaining === 0;
               const isOverdueCard =
@@ -1004,6 +1065,33 @@ export default function OverviewBoard({
                       />
                     </div>
                   </div>
+
+                  {clientBreakdown.length > 0 && (
+                    <div
+                      style={{
+                        display: "flex",
+                        gap: 6,
+                        flexWrap: "wrap",
+                        paddingTop: 4,
+                        borderTop: "1px dashed var(--border-strong)",
+                      }}
+                    >
+                      {clientBreakdown.map((cb) => (
+                        <span
+                          key={cb.name}
+                          className="pill mono"
+                          style={{
+                            background: "rgba(255,255,255,0.72)",
+                            border: "1px solid var(--border-strong)",
+                            color: "var(--text-secondary)",
+                            fontSize: "0.7rem",
+                          }}
+                        >
+                          {cb.name}: {cb.count}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
               );
             }

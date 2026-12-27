@@ -27,7 +27,10 @@ export interface WorkCategoryConfig {
 export interface ClientItem {
   id: string;
   name: string;
+  dailyTarget?: number;
+  weeklyTarget?: number;
   monthlyTarget: number;
+  categoryTargets?: Record<string, { daily: number; weekly: number; monthly: number }>;
   color: string;
   active: boolean;
 }

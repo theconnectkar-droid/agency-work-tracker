@@ -774,11 +774,25 @@ export default function MelaTrackerApp() {
           {activeTab === "clients" && (
             <ClientsPanel
               clients={state.clients}
+              categories={state.settings.categories}
+              team={state.team}
               entries={state.entries}
               selectedDate={selectedDate}
               isAdmin={isAdmin}
               onAddClient={handleAddClient}
+              onUpdateClient={(id, updates) => {
+                updateState((prev) => ({
+                  ...prev,
+                  clients: prev.clients.map((c) =>
+                    c.id === id ? { ...c, ...updates } : c
+                  ),
+                }));
+                notify("Client targets updated!");
+              }}
               onDeleteClient={handleDeleteClient}
+              onAddEntry={handleAddEntry}
+              onUpdateApproval={handleUpdateApproval}
+              onDeleteEntry={handleDeleteEntry}
             />
           )}
 

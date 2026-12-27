@@ -208,21 +208,27 @@ export function createInitialState(): TrackerState {
       {
         id: "cli_connectkar",
         name: "ConnectKar Brand",
-        monthlyTarget: 120,
+        dailyTarget: 10,
+        weeklyTarget: 60,
+        monthlyTarget: 240,
         color: "#6C2BD9",
         active: true,
       },
       {
         id: "cli_alpha",
         name: "Client Alpha",
-        monthlyTarget: 80,
+        dailyTarget: 9,
+        weeklyTarget: 54,
+        monthlyTarget: 200,
         color: "#FF4D82",
         active: true,
       },
       {
         id: "cli_beta",
         name: "Client Beta",
-        monthlyTarget: 60,
+        dailyTarget: 6,
+        weeklyTarget: 36,
+        monthlyTarget: 150,
         color: "#059669",
         active: true,
       },
@@ -430,10 +436,22 @@ export function normalizeState(parsed: TrackerState): TrackerState {
       ? "Agency HQ"
       : parsed.settings?.location || "Agency HQ";
 
-  const clients =
+  const rawClients =
     Array.isArray(parsed.clients) && parsed.clients.length > 0
       ? parsed.clients
       : fallback.clients;
+
+  const clients = rawClients.map((c) => {
+    const monthly = c.monthlyTarget ?? 60;
+    const daily = c.dailyTarget ?? Math.max(1, Math.round(monthly / 25));
+    const weekly = c.weeklyTarget ?? daily * 6;
+    return {
+      ...c,
+      dailyTarget: daily,
+      weeklyTarget: weekly,
+      monthlyTarget: monthly,
+    };
+  });
 
   const leaveDates =
     parsed.leaveDates && typeof parsed.leaveDates === "object"
