@@ -24,10 +24,12 @@ import {
   Target,
 } from "lucide-react";
 import {
+  ADMIN_PERMISSIONS,
   ApprovalStatus,
   AssignedTarget,
   ClientItem,
   CustomTodo,
+  DEFAULT_MEMBER_PERMISSIONS,
   MelaSettings,
   ROLE_META,
   TeamMember,
@@ -41,7 +43,7 @@ import {
   getMonthInfo,
   getWeekRange,
 } from "@/lib/storage";
-import TeamTodoBoard from "./TeamTodoBoard";
+import TeamTodoBoard, { ToggleSlotPayload } from "./TeamTodoBoard";
 
 type TrackerScope = "daily" | "weekly" | "monthly" | "overall";
 
@@ -52,6 +54,7 @@ interface OverviewBoardProps {
   entries: WorkEntry[];
   assignedTargets: AssignedTarget[];
   todos: CustomTodo[];
+  checkedSlots: Record<string, number[]>;
   leaveDates: Record<string, string[]>;
   selectedDate: string;
   searchQuery: string;
@@ -69,12 +72,7 @@ interface OverviewBoardProps {
     clientIdOverride?: string,
     memberIdOverride?: string
   ) => void;
-  onUndoLatestEntry: (
-    memberId: string,
-    kind: "created" | "posted",
-    category: WorkCategory,
-    clientId?: string
-  ) => void;
+  onToggleTargetSlot: (payload: ToggleSlotPayload) => void;
   onAddTodo: (title: string) => void;
   onToggleTodo: (id: string) => void;
   onDeleteTodo: (id: string) => void;
@@ -102,6 +100,7 @@ export default function OverviewBoard({
   entries,
   assignedTargets,
   todos,
+  checkedSlots,
   leaveDates,
   selectedDate,
   searchQuery,
@@ -114,7 +113,7 @@ export default function OverviewBoard({
   onToggleLeave,
   onUpdateApproval,
   onQuickAdd,
-  onUndoLatestEntry,
+  onToggleTargetSlot,
   onAddTodo,
   onToggleTodo,
   onDeleteTodo,
@@ -124,6 +123,9 @@ export default function OverviewBoard({
   const [clientFilter, setClientFilter] = useState<string>("all");
 
   const isAdmin = currentUser.role === "admin";
+  const perms = isAdmin
+    ? ADMIN_PERMISSIONS
+    : { ...DEFAULT_MEMBER_PERMISSIONS, ...(currentUser.permissions || {}) };
   const categories = settings.categories;
   const q = searchQuery.trim().toLowerCase();
 
@@ -442,9 +444,9 @@ export default function OverviewBoard({
     ...chartBuckets.map((d) => Math.max(d.created, d.posted))
   );
 
-  const sortedRecent = [...scopedEntries].sort((a, b) =>
-    b.createdAt.localeCompare(a.createdAt)
-  );
+  const sortedRecent = [...scopedEntries]
+    .filter((e) => (perms.canSeeAllActivity ? true : e.memberId === currentUser.id))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
   const canCreate = (catId: string) =>
     currentUser.role === "admin" ||
@@ -663,44 +665,50 @@ export default function OverviewBoard({
           ))}
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-          <label
-            className="date-pill"
-            style={{ padding: "6px 12px" }}
-            title="Filter by Client"
-          >
-            <Briefcase size={14} color="var(--accent)" />
-            <select
-              value={clientFilter}
-              onChange={(e) => setClientFilter(e.target.value)}
-              style={{
-                border: "none",
-                background: "transparent",
-                fontWeight: 700,
-                fontSize: "0.82rem",
-                color: "var(--text)",
-                outline: "none",
-                cursor: "pointer",
-              }}
-              aria-label="Filter by client"
-            >
-              <option value="all">All Clients</option>
-              {clients.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
+        {(isAdmin || perms.canSeeClientsTab || perms.canSeeAgencyStats) && (
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            {(isAdmin || perms.canSeeClientsTab || perms.canSeeAgencyStats) && (
+              <label
+                className="date-pill"
+                style={{ padding: "6px 12px" }}
+                title="Filter by Client"
+              >
+                <Briefcase size={14} color="var(--accent)" />
+                <select
+                  value={clientFilter}
+                  onChange={(e) => setClientFilter(e.target.value)}
+                  style={{
+                    border: "none",
+                    background: "transparent",
+                    fontWeight: 700,
+                    fontSize: "0.82rem",
+                    color: "var(--text)",
+                    outline: "none",
+                    cursor: "pointer",
+                  }}
+                  aria-label="Filter by client"
+                >
+                  <option value="all">All Clients</option>
+                  {clients.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
 
-          <button
-            type="button"
-            className="btn btn-whatsapp btn-sm"
-            onClick={handleShareWhatsAppSummary}
-          >
-            <MessageCircle size={14} /> WhatsApp Summary
-          </button>
-        </div>
+            {(isAdmin || perms.canSeeAgencyStats) && (
+              <button
+                type="button"
+                className="btn btn-whatsapp btn-sm"
+                onClick={handleShareWhatsAppSummary}
+              >
+                <MessageCircle size={14} /> WhatsApp Summary
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Deadline & Unmet Target Alert Banner */}
@@ -714,9 +722,10 @@ export default function OverviewBoard({
         entries={entries}
         assignedTargets={assignedTargets}
         todos={todos}
+        checkedSlots={checkedSlots}
         selectedDate={selectedDate}
+        onToggleTargetSlot={onToggleTargetSlot}
         onQuickAdd={onQuickAdd}
-        onUndoLatestEntry={onUndoLatestEntry}
         onAddTodo={onAddTodo}
         onToggleTodo={onToggleTodo}
         onDeleteTodo={onDeleteTodo}
@@ -790,81 +799,83 @@ export default function OverviewBoard({
         )}
       </div>
 
-      {/* Top 4 Glass KPI Summary */}
-      <div className="grid-4">
-        <div className="kpi-card">
-          <div className="kpi-label">
-            <span>
+      {/* Top 4 Glass KPI Summary (Admin or permitted members only) */}
+      {perms.canSeeAgencyStats && (
+        <div className="grid-4">
+          <div className="kpi-card">
+            <div className="kpi-label">
+              <span>
+                {activeClientObj
+                  ? `${activeClientObj.name} (${scopeShort})`
+                  : `${scopeShort} Target`}
+              </span>
+            </div>
+            <div className="kpi-value">{effectiveTotalTarget}</div>
+            <div className="kpi-hint">
               {activeClientObj
-                ? `${activeClientObj.name} (${scopeShort})`
-                : `${scopeShort} Target`}
-            </span>
+                ? `Client ${scopeShort.toLowerCase()} target`
+                : scope === "daily"
+                ? `Due ${deadlineInfo.formattedDeadline} · ${categories.length} categories`
+                : `${scopeLabel} goal`}
+            </div>
           </div>
-          <div className="kpi-value">{effectiveTotalTarget}</div>
-          <div className="kpi-hint">
-            {activeClientObj
-              ? `Client ${scopeShort.toLowerCase()} target`
-              : scope === "daily"
-              ? `Due ${deadlineInfo.formattedDeadline} · ${categories.length} categories`
-              : `${scopeLabel} goal`}
-          </div>
-        </div>
-        <div className="kpi-card">
-          <div className="kpi-label">
-            <span>Created</span>
-          </div>
-          <div className="kpi-value" style={{ color: "var(--accent)" }}>
-            {totals.created}
-          </div>
-          <div className="kpi-hint">
-            {effectiveRemaining === 0
-              ? "100% of target met"
-              : `${trueTargetPct}% met · ${totals.approved} approved`}
-          </div>
-        </div>
-        <div
-          className={`kpi-card ${
-            effectiveRemaining > 0 && isDailyOverdue ? "error-tint" : ""
-          }`}
-        >
-          <div className="kpi-label">
-            <span>Remaining ({scopeShort})</span>
-            <Clock
-              size={14}
-              color={
-                effectiveRemaining > 0 ? "var(--danger)" : "var(--posting)"
-              }
-            />
+          <div className="kpi-card">
+            <div className="kpi-label">
+              <span>Created</span>
+            </div>
+            <div className="kpi-value" style={{ color: "var(--accent)" }}>
+              {totals.created}
+            </div>
+            <div className="kpi-hint">
+              {effectiveRemaining === 0
+                ? "100% of target met"
+                : `${trueTargetPct}% met · ${totals.approved} approved`}
+            </div>
           </div>
           <div
-            className="kpi-value"
-            style={{
-              color:
-                effectiveRemaining > 0 ? "var(--danger)" : "var(--posting)",
-            }}
+            className={`kpi-card ${
+              effectiveRemaining > 0 && isDailyOverdue ? "error-tint" : ""
+            }`}
           >
-            {effectiveRemaining}
+            <div className="kpi-label">
+              <span>Remaining ({scopeShort})</span>
+              <Clock
+                size={14}
+                color={
+                  effectiveRemaining > 0 ? "var(--danger)" : "var(--posting)"
+                }
+              />
+            </div>
+            <div
+              className="kpi-value"
+              style={{
+                color:
+                  effectiveRemaining > 0 ? "var(--danger)" : "var(--posting)",
+              }}
+            >
+              {effectiveRemaining}
+            </div>
+            <div className="kpi-hint">
+              {effectiveRemaining === 0
+                ? "Target achieved!"
+                : isDailyOverdue
+                ? "Overdue — target missed"
+                : `Still left for ${scopeShort.toLowerCase()}`}
+            </div>
           </div>
-          <div className="kpi-hint">
-            {effectiveRemaining === 0
-              ? "Target achieved!"
-              : isDailyOverdue
-              ? "Overdue — target missed"
-              : `Still left for ${scopeShort.toLowerCase()}`}
+          <div className="kpi-card">
+            <div className="kpi-label">
+              <span>Posted Live</span>
+            </div>
+            <div className="kpi-value" style={{ color: "var(--posting)" }}>
+              {totals.posted}
+            </div>
+            <div className="kpi-hint">
+              Ready to post: <strong className="mono">{totals.ready}</strong>
+            </div>
           </div>
         </div>
-        <div className="kpi-card">
-          <div className="kpi-label">
-            <span>Posted Live</span>
-          </div>
-          <div className="kpi-value" style={{ color: "var(--posting)" }}>
-            {totals.posted}
-          </div>
-          <div className="kpi-hint">
-            Ready to post: <strong className="mono">{totals.ready}</strong>
-          </div>
-        </div>
-      </div>
+      )}
 
       {/* ASSIGNED CLIENT x TEAM TARGETS */}
       {(() => {
@@ -1051,6 +1062,7 @@ export default function OverviewBoard({
       })()}
 
       {/* TEAM TASK BOARD (with Attendance / On-Leave toggle for Admin) */}
+      {perms.canSeeTeamBoard && (
       <div className="card stack-md">
         <div
           style={{
@@ -1324,8 +1336,10 @@ export default function OverviewBoard({
           )}
         </div>
       </div>
+      )}
 
       {/* Main Glassmorphism Pill Bar Chart Card */}
+      {perms.canSeeAgencyStats && (
       <div className="card">
         <div
           style={{
@@ -1443,9 +1457,14 @@ export default function OverviewBoard({
           </div>
         </div>
       </div>
+      )}
 
       {/* Category Squircle Cards + Recent Feed (with Approval / Revision Controls) */}
-      <div className="grid-2" style={{ alignItems: "start" }}>
+      <div
+        className={perms.canSeeAgencyStats ? "grid-2" : ""}
+        style={{ alignItems: "start" }}
+      >
+        {perms.canSeeAgencyStats && (
         <div className="card stack-md">
           <div>
             <h2 style={{ fontSize: "1.02rem", fontWeight: 800 }}>
@@ -1553,16 +1572,21 @@ export default function OverviewBoard({
             })}
           </div>
         </div>
+        )}
 
         <div className="card stack-md">
           <div>
             <h2 style={{ fontSize: "1.02rem", fontWeight: 800 }}>
-              Recent Activity & Approvals ({sortedRecent.length})
+              {perms.canSeeAllActivity
+                ? `Recent Activity & Approvals (${sortedRecent.length})`
+                : `My Recent Activity (${sortedRecent.length})`}
             </h2>
             <p className="form-hint">
               {canManageTeam
                 ? "Approve or request revisions on created work before posting."
-                : `Updates for ${scopeLabel}`}
+                : perms.canSeeAllActivity
+                ? `Updates for ${scopeLabel}`
+                : `Your logged updates for ${scopeLabel}`}
             </p>
           </div>
 

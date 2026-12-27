@@ -17,7 +17,26 @@ import {
   ShieldCheck,
   Plus,
 } from "lucide-react";
-import { ROLE_META, TeamMember, UserRole, WorkEntry } from "@/types/tracker";
+import {
+  ADMIN_PERMISSIONS,
+  DEFAULT_MEMBER_PERMISSIONS,
+  MemberPermissions,
+  ROLE_META,
+  TeamMember,
+  UserRole,
+  WorkEntry,
+} from "@/types/tracker";
+
+const PERMISSION_OPTIONS: {
+  key: keyof MemberPermissions;
+  label: string;
+}[] = [
+  { key: "canSeeAgencyStats", label: "Agency KPIs & Chart" },
+  { key: "canSeeTeamBoard", label: "Other Team Members" },
+  { key: "canSeeClientsTab", label: "Clients Tab" },
+  { key: "canSeeReportsTab", label: "Reports & Sync Tab" },
+  { key: "canSeeAllActivity", label: "All Team Activity Feed" },
+];
 
 interface TeamPanelProps {
   team: TeamMember[];
@@ -66,6 +85,9 @@ export default function TeamPanel({
   const [dailyTarget, setDailyTarget] = useState<number>(5);
   const [phone, setPhone] = useState("");
   const [canManageTeam, setCanManageTeam] = useState(false);
+  const [permissions, setPermissions] = useState<MemberPermissions>({
+    ...DEFAULT_MEMBER_PERMISSIONS,
+  });
   const [error, setError] = useState("");
 
   const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
@@ -78,6 +100,7 @@ export default function TeamPanel({
     dailyTarget: number;
     phone: string;
     canManageTeam: boolean;
+    permissions: MemberPermissions;
   } | null>(null);
   const [editError, setEditError] = useState("");
 
@@ -124,14 +147,17 @@ export default function TeamPanel({
       return;
     }
 
+    const finalRole = !isAdmin && role === "admin" ? "video" : role;
     onAddMember({
       name: name.trim(),
       loginId: cleanId,
       password: password.trim(),
-      role: !isAdmin && role === "admin" ? "video" : role,
+      role: finalRole,
       dailyTarget: Math.max(0, Math.floor(Number(dailyTarget) || 0)),
       phone: phone.trim() || undefined,
-      canManageTeam: role === "admin" ? true : canManageTeam,
+      canManageTeam: finalRole === "admin" ? true : canManageTeam,
+      permissions:
+        finalRole === "admin" ? { ...ADMIN_PERMISSIONS } : { ...permissions },
       active: true,
     });
 
@@ -141,6 +167,7 @@ export default function TeamPanel({
     setDailyTarget(5);
     setPhone("");
     setCanManageTeam(false);
+    setPermissions({ ...DEFAULT_MEMBER_PERMISSIONS });
   };
 
   const startEdit = (m: TeamMember) => {
@@ -154,6 +181,13 @@ export default function TeamPanel({
       dailyTarget: m.dailyTarget ?? 0,
       phone: m.phone ?? "",
       canManageTeam: Boolean(m.canManageTeam || m.role === "admin"),
+      permissions:
+        m.role === "admin"
+          ? { ...ADMIN_PERMISSIONS }
+          : {
+              ...DEFAULT_MEMBER_PERMISSIONS,
+              ...(m.permissions || {}),
+            },
     });
   };
 
@@ -190,6 +224,10 @@ export default function TeamPanel({
       phone: editForm.phone.trim() || undefined,
       canManageTeam:
         editForm.role === "admin" ? true : editForm.canManageTeam,
+      permissions:
+        editForm.role === "admin"
+          ? { ...ADMIN_PERMISSIONS }
+          : { ...editForm.permissions },
     });
 
     setEditingId(null);
@@ -389,22 +427,64 @@ export default function TeamPanel({
             </div>
 
             {isAdmin && role !== "admin" && (
-              <label className="checkbox-card">
-                <input
-                  type="checkbox"
-                  checked={canManageTeam}
-                  onChange={(e) => setCanManageTeam(e.target.checked)}
-                />
-                <div>
-                  <div style={{ fontSize: "0.84rem", fontWeight: 700 }}>
-                    Allow Creating & Editing Team IDs / Passwords
+              <>
+                <label className="checkbox-card">
+                  <input
+                    type="checkbox"
+                    checked={canManageTeam}
+                    onChange={(e) => setCanManageTeam(e.target.checked)}
+                  />
+                  <div>
+                    <div style={{ fontSize: "0.84rem", fontWeight: 700 }}>
+                      Allow Creating & Editing Team IDs / Passwords
+                    </div>
+                    <div className="form-hint">
+                      When enabled, this member can also create and edit login
+                      credentials for other team members.
+                    </div>
                   </div>
-                  <div className="form-hint">
-                    When enabled, this member can also create and edit login
-                    credentials for other team members.
+                </label>
+
+                <div
+                  className="form-group"
+                  style={{
+                    background: "rgba(255,255,255,0.5)",
+                    border: "1px solid var(--border-strong)",
+                    borderRadius: 14,
+                    padding: 12,
+                  }}
+                >
+                  <div style={{ fontSize: "0.82rem", fontWeight: 800 }}>
+                    What Can This Member See? (Admin Control)
+                  </div>
+                  <div className="form-hint" style={{ marginBottom: 6 }}>
+                    By default, members only see their own Daily/Monthly To-Do &
+                    Assigned Targets. Turn ON extra sections below:
+                  </div>
+                  <div className="chip-row">
+                    {PERMISSION_OPTIONS.map((opt) => {
+                      const active = permissions[opt.key];
+                      return (
+                        <button
+                          key={opt.key}
+                          type="button"
+                          className={`chip-btn ${active ? "active" : ""}`}
+                          style={{ padding: "6px 11px", fontSize: "0.75rem" }}
+                          onClick={() =>
+                            setPermissions((prev) => ({
+                              ...prev,
+                              [opt.key]: !prev[opt.key],
+                            }))
+                          }
+                        >
+                          {active ? "✓ " : ""}
+                          {opt.label}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
-              </label>
+              </>
             )}
 
             <button
@@ -572,21 +652,65 @@ export default function TeamPanel({
                     </div>
 
                     {isAdmin && editForm.role !== "admin" && (
-                      <label className="checkbox-card">
-                        <input
-                          type="checkbox"
-                          checked={editForm.canManageTeam}
-                          onChange={(e) =>
-                            setEditForm({
-                              ...editForm,
-                              canManageTeam: e.target.checked,
-                            })
-                          }
-                        />
-                        <span style={{ fontSize: "0.82rem", fontWeight: 700 }}>
-                          Allow Creating & Editing Team IDs / Passwords
-                        </span>
-                      </label>
+                      <>
+                        <label className="checkbox-card">
+                          <input
+                            type="checkbox"
+                            checked={editForm.canManageTeam}
+                            onChange={(e) =>
+                              setEditForm({
+                                ...editForm,
+                                canManageTeam: e.target.checked,
+                              })
+                            }
+                          />
+                          <span style={{ fontSize: "0.82rem", fontWeight: 700 }}>
+                            Allow Creating & Editing Team IDs / Passwords
+                          </span>
+                        </label>
+
+                        <div
+                          className="form-group"
+                          style={{
+                            background: "rgba(255,255,255,0.6)",
+                            border: "1px solid var(--border-strong)",
+                            borderRadius: 12,
+                            padding: 10,
+                          }}
+                        >
+                          <div style={{ fontSize: "0.78rem", fontWeight: 800 }}>
+                            Visible Sections for {editForm.name}
+                          </div>
+                          <div className="chip-row" style={{ marginTop: 4 }}>
+                            {PERMISSION_OPTIONS.map((opt) => {
+                              const active = editForm.permissions[opt.key];
+                              return (
+                                <button
+                                  key={opt.key}
+                                  type="button"
+                                  className={`chip-btn ${active ? "active" : ""}`}
+                                  style={{
+                                    padding: "5px 10px",
+                                    fontSize: "0.73rem",
+                                  }}
+                                  onClick={() =>
+                                    setEditForm({
+                                      ...editForm,
+                                      permissions: {
+                                        ...editForm.permissions,
+                                        [opt.key]: !active,
+                                      },
+                                    })
+                                  }
+                                >
+                                  {active ? "✓ " : ""}
+                                  {opt.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </>
                     )}
 
                     <button

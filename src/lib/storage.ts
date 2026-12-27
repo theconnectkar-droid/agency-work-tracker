@@ -448,6 +448,7 @@ export function createInitialState(): TrackerState {
       },
     ],
     todos: [],
+    checkedSlots: {},
     leaveDates: {},
     updatedAt: new Date().toISOString(),
   };
@@ -531,9 +532,49 @@ export function normalizeState(parsed: TrackerState): TrackerState {
     : fallback.assignedTargets;
 
   const todos = Array.isArray(parsed.todos) ? parsed.todos : [];
+  const checkedSlots =
+    parsed.checkedSlots && typeof parsed.checkedSlots === "object"
+      ? parsed.checkedSlots
+      : {};
+
+  // Ensure every non-admin member has a valid dailyTarget & permissions object
+  const normalizedTeam = parsed.team.map((m) => {
+    const fallbackTarget =
+      m.role === "admin"
+        ? 0
+        : m.role === "posting"
+        ? categories.reduce((s, c) => s + c.daily, 0)
+        : categories.find((c) => c.id === m.role)?.daily ?? 5;
+    const dailyTarget =
+      typeof m.dailyTarget === "number" && m.dailyTarget > 0
+        ? m.dailyTarget
+        : fallbackTarget;
+    const permissions =
+      m.role === "admin"
+        ? {
+            canSeeTeamBoard: true,
+            canSeeClientsTab: true,
+            canSeeReportsTab: true,
+            canSeeAgencyStats: true,
+            canSeeAllActivity: true,
+          }
+        : {
+            canSeeTeamBoard: Boolean(m.permissions?.canSeeTeamBoard),
+            canSeeClientsTab: Boolean(m.permissions?.canSeeClientsTab),
+            canSeeReportsTab: Boolean(m.permissions?.canSeeReportsTab),
+            canSeeAgencyStats: Boolean(m.permissions?.canSeeAgencyStats),
+            canSeeAllActivity: Boolean(m.permissions?.canSeeAllActivity),
+          };
+    return {
+      ...m,
+      dailyTarget,
+      permissions,
+    };
+  });
 
   return {
     ...parsed,
+    team: normalizedTeam,
     settings: {
       ...parsed.settings,
       melaName: name,
@@ -546,6 +587,7 @@ export function normalizeState(parsed: TrackerState): TrackerState {
     clients,
     assignedTargets,
     todos,
+    checkedSlots,
     leaveDates,
     updatedAt: parsed.updatedAt || new Date().toISOString(),
   };

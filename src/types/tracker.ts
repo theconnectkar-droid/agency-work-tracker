@@ -42,6 +42,30 @@ export interface ClientItem {
   active: boolean;
 }
 
+export interface MemberPermissions {
+  canSeeTeamBoard: boolean;
+  canSeeClientsTab: boolean;
+  canSeeReportsTab: boolean;
+  canSeeAgencyStats: boolean;
+  canSeeAllActivity: boolean;
+}
+
+export const DEFAULT_MEMBER_PERMISSIONS: MemberPermissions = {
+  canSeeTeamBoard: false,
+  canSeeClientsTab: false,
+  canSeeReportsTab: false,
+  canSeeAgencyStats: false,
+  canSeeAllActivity: false,
+};
+
+export const ADMIN_PERMISSIONS: MemberPermissions = {
+  canSeeTeamBoard: true,
+  canSeeClientsTab: true,
+  canSeeReportsTab: true,
+  canSeeAgencyStats: true,
+  canSeeAllActivity: true,
+};
+
 export interface TeamMember {
   id: string;
   name: string;
@@ -51,6 +75,7 @@ export interface TeamMember {
   dailyTarget?: number;
   phone?: string;
   canManageTeam?: boolean;
+  permissions?: MemberPermissions;
   active: boolean;
   createdAt: string;
 }
@@ -130,6 +155,8 @@ export interface TrackerState {
   entries: WorkEntry[];
   assignedTargets: AssignedTarget[];
   todos: CustomTodo[];
+  /** Map of `${date}__${targetKey}` -> exact checked slot indices (0-based) */
+  checkedSlots: Record<string, number[]>;
   /** Map of YYYY-MM-DD -> list of memberIds marked On Leave that day */
   leaveDates: Record<string, string[]>;
   updatedAt?: string;

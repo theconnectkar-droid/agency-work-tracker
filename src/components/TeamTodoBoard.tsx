@@ -21,6 +21,17 @@ import {
 } from "@/types/tracker";
 import { formatReadableDate, getMonthInfo } from "@/lib/storage";
 
+export interface ToggleSlotPayload {
+  slotKey: string;
+  slotIndex: number;
+  baseCheckedIndices: number[];
+  isCurrentlyChecked: boolean;
+  memberId: string;
+  kind: "created" | "posted";
+  category: WorkCategory;
+  clientId?: string;
+}
+
 interface TeamTodoBoardProps {
   currentUser: TeamMember;
   settings: MelaSettings;
@@ -28,18 +39,14 @@ interface TeamTodoBoardProps {
   entries: WorkEntry[];
   assignedTargets: AssignedTarget[];
   todos: CustomTodo[];
+  checkedSlots: Record<string, number[]>;
   selectedDate: string;
+  onToggleTargetSlot: (payload: ToggleSlotPayload) => void;
   onQuickAdd: (
     kind: "created" | "posted",
     category: WorkCategory,
     clientIdOverride?: string,
     memberIdOverride?: string
-  ) => void;
-  onUndoLatestEntry: (
-    memberId: string,
-    kind: "created" | "posted",
-    category: WorkCategory,
-    clientId?: string
   ) => void;
   onAddTodo: (title: string) => void;
   onToggleTodo: (id: string) => void;
@@ -53,9 +60,10 @@ export default function TeamTodoBoard({
   entries,
   assignedTargets,
   todos,
+  checkedSlots,
   selectedDate,
+  onToggleTargetSlot,
   onQuickAdd,
-  onUndoLatestEntry,
   onAddTodo,
   onToggleTodo,
   onDeleteTodo,
@@ -65,9 +73,10 @@ export default function TeamTodoBoard({
   const monthInfo = getMonthInfo(selectedDate);
   const categories = settings.categories;
 
-  // Daily & Monthly personal (or agency-wide for Admin) totals
   const dailyEntries = entries.filter(
-    (e) => e.date === selectedDate && (isAdmin ? true : e.memberId === currentUser.id)
+    (e) =>
+      e.date === selectedDate &&
+      (isAdmin ? true : e.memberId === currentUser.id)
   );
   const monthEntries = entries.filter(
     (e) =>
@@ -108,13 +117,11 @@ export default function TeamTodoBoard({
       ? Math.min(100, Math.round((monthlyDone / monthlyGoal) * 100))
       : 0;
 
-  // Auto-generated Daily Target Checklists for this user
   const myDailyAssigned = assignedTargets.filter(
     (t) =>
       t.period === "daily" && (isAdmin ? true : t.memberId === currentUser.id)
   );
 
-  // Fallback generic daily target checklist if team member has no assigned client targets
   const fallbackCategory =
     currentUser.role === "video" ||
     currentUser.role === "graphic" ||
@@ -127,7 +134,8 @@ export default function TeamTodoBoard({
 
   const myCustomTodos = todos.filter(
     (t) =>
-      t.date === selectedDate && (isAdmin ? true : t.memberId === currentUser.id)
+      t.date === selectedDate &&
+      (isAdmin ? true : t.memberId === currentUser.id)
   );
 
   const handleAddCustomTodo = (e: React.FormEvent) => {
@@ -135,6 +143,19 @@ export default function TeamTodoBoard({
     if (!newTodoText.trim()) return;
     onAddTodo(newTodoText.trim());
     setNewTodoText("");
+  };
+
+  /** Resolve exact checked indices for a slotKey; falls back to 0..done-1 only before first explicit slot click */
+  const resolveCheckedIndices = (
+    slotKey: string,
+    doneCount: number,
+    slotCount: number
+  ): number[] => {
+    if (Array.isArray(checkedSlots[slotKey])) {
+      return checkedSlots[slotKey].filter((i) => i >= 0 && i < slotCount);
+    }
+    const capped = Math.min(doneCount, slotCount);
+    return Array.from({ length: capped }, (_, i) => i);
   };
 
   return (
@@ -164,12 +185,14 @@ export default function TeamTodoBoard({
           <div>
             <h2 style={{ fontSize: "1.06rem", fontWeight: 800 }}>
               {isAdmin
-                ? `Daily & Monthly Progress + To-Do (${formatReadableDate(selectedDate)})`
+                ? `Daily & Monthly Progress + To-Do (${formatReadableDate(
+                    selectedDate
+                  )})`
                 : `My Daily, Monthly & To-Do Checklist`}
             </h2>
             <p className="form-hint">
-              Tap any checkbox below to mark a target task completed — your
-              Daily & Monthly progress updates instantly.
+              Click any exact task checkbox to mark it done or undo it — your
+              Daily & Monthly progress updates live.
             </p>
           </div>
         </div>
@@ -279,7 +302,7 @@ export default function TeamTodoBoard({
             color: "var(--text-muted)",
           }}
         >
-          Today&apos;s Target To-Do (Tap Checkmarks)
+          Today&apos;s Target To-Do (Click Exact Task)
         </div>
 
         {myDailyAssigned.length > 0 ? (
@@ -298,9 +321,24 @@ export default function TeamTodoBoard({
                 .reduce((s, e) => s + e.count, 0);
 
               const slotCount = Math.min(tgt.targetCount, 20);
+              const slotKey = `${selectedDate}__${tgt.id}`;
+              const checkedIndices = resolveCheckedIndices(
+                slotKey,
+                done,
+                slotCount
+              );
+              const checkedSet = new Set(checkedIndices);
 
               return (
-                <div key={tgt.id} className="todo-row" style={{ flexDirection: "column", alignItems: "stretch", gap: 10 }}>
+                <div
+                  key={tgt.id}
+                  className="todo-row"
+                  style={{
+                    flexDirection: "column",
+                    alignItems: "stretch",
+                    gap: 10,
+                  }}
+                >
                   <div
                     style={{
                       display: "flex",
@@ -332,39 +370,34 @@ export default function TeamTodoBoard({
                             : cMeta.color,
                       }}
                     >
-                      {done}/{tgt.targetCount} Checked
+                      {done}/{tgt.targetCount} Done
                     </span>
                   </div>
 
                   <div className="todo-slot-grid">
                     {Array.from({ length: slotCount }, (_, idx) => {
-                      const isChecked = idx < done;
+                      const isChecked = checkedSet.has(idx);
                       return (
                         <button
                           key={idx}
                           type="button"
                           className={`todo-slot ${isChecked ? "checked" : ""}`}
-                          onClick={() => {
-                            if (isChecked) {
-                              onUndoLatestEntry(
-                                tgt.memberId,
-                                tgt.kind,
-                                tgt.category,
-                                tgt.clientId
-                              );
-                            } else {
-                              onQuickAdd(
-                                tgt.kind,
-                                tgt.category,
-                                tgt.clientId,
-                                tgt.memberId
-                              );
-                            }
-                          }}
+                          onClick={() =>
+                            onToggleTargetSlot({
+                              slotKey,
+                              slotIndex: idx,
+                              baseCheckedIndices: checkedIndices,
+                              isCurrentlyChecked: isChecked,
+                              memberId: tgt.memberId,
+                              kind: tgt.kind,
+                              category: tgt.category,
+                              clientId: tgt.clientId,
+                            })
+                          }
                           title={
                             isChecked
-                              ? "Click to uncheck"
-                              : "Click to mark completed"
+                              ? `Uncheck ${cMeta.label} #${idx + 1}`
+                              : `Mark ${cMeta.label} #${idx + 1} done`
                           }
                         >
                           <span
@@ -404,67 +437,80 @@ export default function TeamTodoBoard({
           </div>
         ) : (
           !isAdmin &&
-          dailyGoal > 0 && (
-            <div
-              className="todo-row"
-              style={{
-                flexDirection: "column",
-                alignItems: "stretch",
-                gap: 10,
-              }}
-            >
+          dailyGoal > 0 &&
+          (() => {
+            const slotCount = Math.min(dailyGoal, 20);
+            const slotKey = `${selectedDate}__fallback_${currentUser.id}`;
+            const checkedIndices = resolveCheckedIndices(
+              slotKey,
+              dailyDone,
+              slotCount
+            );
+            const checkedSet = new Set(checkedIndices);
+            const catLabel = getCategoryMeta(
+              categories,
+              fallbackCategory
+            ).label;
+
+            return (
               <div
+                className="todo-row"
                 style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
+                  flexDirection: "column",
+                  alignItems: "stretch",
+                  gap: 10,
                 }}
               >
-                <span style={{ fontWeight: 800, fontSize: "0.9rem" }}>
-                  Daily {getCategoryMeta(categories, fallbackCategory).label}{" "}
-                  Target ({dailyDone}/{dailyGoal})
-                </span>
-              </div>
-              <div className="todo-slot-grid">
-                {Array.from({ length: Math.min(dailyGoal, 20) }, (_, idx) => {
-                  const isChecked = idx < dailyDone;
-                  return (
-                    <button
-                      key={idx}
-                      type="button"
-                      className={`todo-slot ${isChecked ? "checked" : ""}`}
-                      onClick={() => {
-                        if (isChecked) {
-                          onUndoLatestEntry(
-                            currentUser.id,
-                            fallbackKind,
-                            fallbackCategory
-                          );
-                        } else {
-                          onQuickAdd(
-                            fallbackKind,
-                            fallbackCategory,
-                            clients[0]?.id,
-                            currentUser.id
-                          );
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                  }}
+                >
+                  <span style={{ fontWeight: 800, fontSize: "0.9rem" }}>
+                    Daily {catLabel} Target ({dailyDone}/{dailyGoal})
+                  </span>
+                </div>
+                <div className="todo-slot-grid">
+                  {Array.from({ length: slotCount }, (_, idx) => {
+                    const isChecked = checkedSet.has(idx);
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        className={`todo-slot ${isChecked ? "checked" : ""}`}
+                        onClick={() =>
+                          onToggleTargetSlot({
+                            slotKey,
+                            slotIndex: idx,
+                            baseCheckedIndices: checkedIndices,
+                            isCurrentlyChecked: isChecked,
+                            memberId: currentUser.id,
+                            kind: fallbackKind,
+                            category: fallbackCategory,
+                            clientId: clients[0]?.id,
+                          })
                         }
-                      }}
-                    >
-                      <span
-                        className={`todo-check-box ${
-                          isChecked ? "checked" : ""
-                        }`}
-                        style={{ width: 18, height: 18, borderRadius: 6 }}
                       >
-                        {isChecked && <Check size={12} strokeWidth={3} />}
-                      </span>
-                      <span>Task #{idx + 1}</span>
-                    </button>
-                  );
-                })}
+                        <span
+                          className={`todo-check-box ${
+                            isChecked ? "checked" : ""
+                          }`}
+                          style={{ width: 18, height: 18, borderRadius: 6 }}
+                        >
+                          {isChecked && <Check size={12} strokeWidth={3} />}
+                        </span>
+                        <span>
+                          {catLabel} #{idx + 1}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          )
+            );
+          })()
         )}
 
         {/* CUSTOM TO-DO ITEMS */}

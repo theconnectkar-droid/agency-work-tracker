@@ -18,9 +18,11 @@ import {
   Cloud,
 } from "lucide-react";
 import {
+  ADMIN_PERMISSIONS,
   ApprovalStatus,
   AssignedTarget,
   ClientItem,
+  DEFAULT_MEMBER_PERMISSIONS,
   MelaSettings,
   ROLE_META,
   TeamMember,
@@ -42,6 +44,7 @@ import {
 } from "@/lib/storage";
 import LoginView from "./LoginView";
 import OverviewBoard from "./OverviewBoard";
+import { ToggleSlotPayload } from "./TeamTodoBoard";
 import WorkEntryPanel from "./WorkEntryPanel";
 import TargetsPanel from "./TargetsPanel";
 import TeamPanel from "./TeamPanel";
@@ -280,34 +283,117 @@ export default function MelaTrackerApp() {
     notify("Assigned target removed.");
   };
 
-  const handleUndoLatestEntry = (
-    memberId: string,
-    kind: "created" | "posted",
-    category: WorkCategory,
-    clientId?: string
-  ) => {
+  const handleToggleTargetSlot = (payload: ToggleSlotPayload) => {
+    if (!currentUser) return;
+    const {
+      slotKey,
+      slotIndex,
+      baseCheckedIndices,
+      isCurrentlyChecked,
+      memberId,
+      kind,
+      category,
+      clientId,
+    } = payload;
+
+    const targetMember =
+      state.team.find((m) => m.id === memberId) ?? currentUser;
+    const catMeta = getCategoryMeta(state.settings.categories, category);
+    const chosenClient =
+      (clientId ? state.clients.find((c) => c.id === clientId) : null) ??
+      state.clients[0];
+
+    const nextIndices = isCurrentlyChecked
+      ? baseCheckedIndices.filter((i) => i !== slotIndex)
+      : Array.from(new Set([...baseCheckedIndices, slotIndex])).sort(
+          (a, b) => a - b
+        );
+
     updateState((prev) => {
-      const idx = prev.entries.findIndex(
-        (e) =>
-          e.date === selectedDate &&
-          e.memberId === memberId &&
-          e.kind === kind &&
-          e.category === category &&
-          (clientId ? e.clientId === clientId : true)
-      );
-      if (idx === -1) return prev;
-      const target = prev.entries[idx];
-      if (target.count > 1) {
-        const nextEntries = [...prev.entries];
-        nextEntries[idx] = { ...target, count: target.count - 1 };
-        return { ...prev, entries: nextEntries };
+      const nextCheckedSlots = {
+        ...(prev.checkedSlots || {}),
+        [slotKey]: nextIndices,
+      };
+
+      if (isCurrentlyChecked) {
+        // Undo 1 matching entry for selectedDate (prefer matching slot title first)
+        const expectedTag = `#${slotIndex + 1}`;
+        let idx = prev.entries.findIndex(
+          (e) =>
+            e.date === selectedDate &&
+            e.memberId === memberId &&
+            e.kind === kind &&
+            e.category === category &&
+            (clientId ? e.clientId === clientId : true) &&
+            e.title.includes(expectedTag)
+        );
+        if (idx === -1) {
+          idx = prev.entries.findIndex(
+            (e) =>
+              e.date === selectedDate &&
+              e.memberId === memberId &&
+              e.kind === kind &&
+              e.category === category &&
+              (clientId ? e.clientId === clientId : true)
+          );
+        }
+        if (idx === -1) {
+          return { ...prev, checkedSlots: nextCheckedSlots };
+        }
+        const target = prev.entries[idx];
+        if (target.count > 1) {
+          const nextEntries = [...prev.entries];
+          nextEntries[idx] = { ...target, count: target.count - 1 };
+          return {
+            ...prev,
+            checkedSlots: nextCheckedSlots,
+            entries: nextEntries,
+          };
+        }
+        return {
+          ...prev,
+          checkedSlots: nextCheckedSlots,
+          entries: prev.entries.filter((_, i) => i !== idx),
+        };
       }
+
+      // Add +1 entry for this exact slot
+      const newEntry: WorkEntry = {
+        id: generateId("ent"),
+        createdAt: new Date().toISOString(),
+        kind,
+        category,
+        clientId: chosenClient?.id,
+        clientName: chosenClient?.name,
+        count: 1,
+        title: `${catMeta.label} #${slotIndex + 1} ${
+          kind === "posted" ? "Posted" : "Done"
+        }${chosenClient ? ` (${chosenClient.name})` : ""}`,
+        platform: kind === "posted" ? "Instagram" : undefined,
+        approvalStatus:
+          kind === "created"
+            ? currentUser.role === "admin"
+              ? "approved"
+              : "pending"
+            : undefined,
+        date: selectedDate,
+        memberId: targetMember.id,
+        memberName: targetMember.name,
+        memberRole: targetMember.role,
+      };
+
       return {
         ...prev,
-        entries: prev.entries.filter((_, i) => i !== idx),
+        checkedSlots: nextCheckedSlots,
+        entries: [newEntry, ...prev.entries],
       };
     });
-    notify("Unchecked 1 task.");
+
+    notify(
+      isCurrentlyChecked
+        ? `Unchecked ${catMeta.label} #${slotIndex + 1}`
+        : `Marked ${catMeta.label} #${slotIndex + 1} Done!`
+    );
   };
 
   const handleAddTodo = (title: string) => {
@@ -566,9 +652,15 @@ export default function MelaTrackerApp() {
 
   const isAdmin = currentUser.role === "admin";
   const canManageTeam = isAdmin || Boolean(currentUser.canManageTeam);
+  const userPerms = isAdmin
+    ? ADMIN_PERMISSIONS
+    : { ...DEFAULT_MEMBER_PERMISSIONS, ...(currentUser.permissions || {}) };
   const roleMeta = ROLE_META[currentUser.role];
 
   const todayEntries = state.entries.filter((e) => e.date === selectedDate);
+  const myTodayEntries = todayEntries.filter(
+    (e) => e.memberId === currentUser.id
+  );
   const todayTarget = state.settings.categories.reduce(
     (sum, c) => sum + c.daily,
     0
@@ -580,6 +672,19 @@ export default function MelaTrackerApp() {
   const completionPct =
     todayTarget > 0
       ? Math.min(100, Math.round((todayCreated / todayTarget) * 100))
+      : 0;
+
+  const myTodayTarget =
+    currentUser.dailyTarget && currentUser.dailyTarget > 0
+      ? currentUser.dailyTarget
+      : currentUser.role === "posting"
+      ? todayTarget
+      : getCategoryMeta(state.settings.categories, currentUser.role).daily;
+  const myTodayDone = myTodayEntries.reduce((s, e) => s + e.count, 0);
+  const myTodayRemaining = Math.max(0, myTodayTarget - myTodayDone);
+  const myCompletionPct =
+    myTodayTarget > 0
+      ? Math.min(100, Math.round((myTodayDone / myTodayTarget) * 100))
       : 0;
 
   const activeTeam = state.team.filter((m) => m.active);
@@ -600,14 +705,23 @@ export default function MelaTrackerApp() {
       id: "add",
       label: currentUser.role === "posting" ? "Log Posted" : "Quick Log",
       icon: <Plus size={18} />,
-      badge: todayEntries.length > 0 ? todayEntries.length : undefined,
+      badge:
+        (userPerms.canSeeAllActivity ? todayEntries.length : myTodayEntries.length) > 0
+          ? userPerms.canSeeAllActivity
+            ? todayEntries.length
+            : myTodayEntries.length
+          : undefined,
     },
-    {
-      id: "clients",
-      label: "Clients",
-      icon: <Briefcase size={18} />,
-      badge: state.clients.length,
-    },
+    ...(userPerms.canSeeClientsTab
+      ? [
+          {
+            id: "clients" as ActiveTab,
+            label: "Clients",
+            icon: <Briefcase size={18} />,
+            badge: state.clients.length,
+          },
+        ]
+      : []),
     ...(canManageTeam
       ? [
           {
@@ -627,11 +741,15 @@ export default function MelaTrackerApp() {
           },
         ]
       : []),
-    {
-      id: "reports",
-      label: "Reports & Sync",
-      icon: <FileBarChart2 size={18} />,
-    },
+    ...(userPerms.canSeeReportsTab
+      ? [
+          {
+            id: "reports" as ActiveTab,
+            label: "Reports & Sync",
+            icon: <FileBarChart2 size={18} />,
+          },
+        ]
+      : []),
   ];
 
   const firstName = currentUser.name.split(" ")[0];
@@ -847,6 +965,7 @@ export default function MelaTrackerApp() {
               entries={state.entries}
               assignedTargets={state.assignedTargets || []}
               todos={state.todos || []}
+              checkedSlots={state.checkedSlots || {}}
               leaveDates={state.leaveDates}
               selectedDate={selectedDate}
               searchQuery={searchQuery}
@@ -859,7 +978,7 @@ export default function MelaTrackerApp() {
               onToggleLeave={handleToggleLeave}
               onUpdateApproval={handleUpdateApproval}
               onQuickAdd={handleQuickAdd}
-              onUndoLatestEntry={handleUndoLatestEntry}
+              onToggleTargetSlot={handleToggleTargetSlot}
               onAddTodo={handleAddTodo}
               onToggleTodo={handleToggleTodo}
               onDeleteTodo={handleDeleteTodo}
@@ -879,7 +998,7 @@ export default function MelaTrackerApp() {
             />
           )}
 
-          {activeTab === "clients" && (
+          {activeTab === "clients" && userPerms.canSeeClientsTab && (
             <ClientsPanel
               clients={state.clients}
               categories={state.settings.categories}
@@ -963,7 +1082,7 @@ export default function MelaTrackerApp() {
             />
           )}
 
-          {activeTab === "reports" && (
+          {activeTab === "reports" && userPerms.canSeeReportsTab && (
             <ReportsPanel
               state={state}
               currentUser={currentUser}
@@ -991,14 +1110,16 @@ export default function MelaTrackerApp() {
                 >
                   <Plus size={17} />
                 </button>
-                <button
-                  type="button"
-                  className="icon-circle-btn"
-                  onClick={() => setActiveTab("reports")}
-                  title="Reports & Sync"
-                >
-                  <Bell size={17} />
-                </button>
+                {userPerms.canSeeReportsTab && (
+                  <button
+                    type="button"
+                    className="icon-circle-btn"
+                    onClick={() => setActiveTab("reports")}
+                    title="Reports & Sync"
+                  >
+                    <Bell size={17} />
+                  </button>
+                )}
               </div>
               <div
                 className="avatar-circle"
@@ -1009,120 +1130,180 @@ export default function MelaTrackerApp() {
               </div>
             </div>
 
-            <div>
-              <div
-                style={{
-                  fontWeight: 800,
-                  fontSize: "0.95rem",
-                  marginBottom: 4,
-                }}
-              >
-                Active Team (Today)
-              </div>
-              {isAdmin && (
-                <p className="form-hint" style={{ marginBottom: 12 }}>
-                  Tap any member to log work for them.
-                </p>
-              )}
+            {userPerms.canSeeTeamBoard ? (
+              <div>
+                <div
+                  style={{
+                    fontWeight: 800,
+                    fontSize: "0.95rem",
+                    marginBottom: 4,
+                  }}
+                >
+                  Active Team (Today)
+                </div>
+                {isAdmin && (
+                  <p className="form-hint" style={{ marginBottom: 12 }}>
+                    Tap any member to log work for them.
+                  </p>
+                )}
 
-              <div className="team-mini-list">
-                {activeTeam
-                  .filter((m) => m.role !== "admin")
-                  .slice(0, 7)
-                  .map((m, idx) => {
-                    const isOnLeave = todayLeaveList.includes(m.id);
-                    const done = todayEntries
-                      .filter((e) => e.memberId === m.id)
-                      .reduce((s, e) => s + e.count, 0);
-                    const assigned = m.dailyTarget ?? 0;
-                    const left = isOnLeave ? 0 : Math.max(0, assigned - done);
-                    const mRole = ROLE_META[m.role];
-                    return (
-                      <div
-                        key={m.id}
-                        className="team-mini-row"
-                        style={{
-                          cursor: isAdmin ? "pointer" : "default",
-                          opacity: isOnLeave ? 0.65 : 1,
-                        }}
-                        onClick={() => {
-                          if (isAdmin) setActiveMemberModalId(m.id);
-                        }}
-                      >
-                        <div className="team-mini-left">
-                          <div
-                            className="avatar-circle"
-                            style={{
-                              width: 34,
-                              height: 34,
-                              fontSize: "0.74rem",
-                              background:
-                                AVATAR_GRADIENTS[idx % AVATAR_GRADIENTS.length],
-                            }}
-                          >
-                            {getInitials(m.name)}
-                          </div>
-                          <div style={{ minWidth: 0 }}>
-                            <div
-                              style={{
-                                fontWeight: 700,
-                                fontSize: "0.84rem",
-                                whiteSpace: "nowrap",
-                                overflow: "hidden",
-                                textOverflow: "ellipsis",
-                              }}
-                            >
-                              {m.name}
-                            </div>
-                            <div
-                              className="form-hint"
-                              style={{ fontSize: "0.72rem" }}
-                            >
-                              {isOnLeave
-                                ? "On Leave"
-                                : `${mRole.shortLabel} · ${done}/${assigned} done`}
-                            </div>
-                          </div>
-                        </div>
-                        <span
-                          className="mono"
+                <div className="team-mini-list">
+                  {activeTeam
+                    .filter((m) => m.role !== "admin")
+                    .slice(0, 7)
+                    .map((m, idx) => {
+                      const isOnLeave = todayLeaveList.includes(m.id);
+                      const done = todayEntries
+                        .filter((e) => e.memberId === m.id)
+                        .reduce((s, e) => s + e.count, 0);
+                      const assigned = m.dailyTarget ?? 0;
+                      const left = isOnLeave ? 0 : Math.max(0, assigned - done);
+                      const mRole = ROLE_META[m.role];
+                      return (
+                        <div
+                          key={m.id}
+                          className="team-mini-row"
                           style={{
-                            fontWeight: 800,
-                            fontSize: "0.74rem",
-                            color: isOnLeave
-                              ? "#2563EB"
-                              : left > 0
-                              ? "var(--pink)"
-                              : "var(--posting)",
-                            whiteSpace: "nowrap",
+                            cursor: isAdmin ? "pointer" : "default",
+                            opacity: isOnLeave ? 0.65 : 1,
+                          }}
+                          onClick={() => {
+                            if (isAdmin) setActiveMemberModalId(m.id);
                           }}
                         >
-                          {isOnLeave
-                            ? "Leave"
-                            : left > 0
-                            ? `${left} left`
-                            : "Done"}
-                        </span>
-                      </div>
-                    );
-                  })}
-              </div>
+                          <div className="team-mini-left">
+                            <div
+                              className="avatar-circle"
+                              style={{
+                                width: 34,
+                                height: 34,
+                                fontSize: "0.74rem",
+                                background:
+                                  AVATAR_GRADIENTS[idx % AVATAR_GRADIENTS.length],
+                              }}
+                            >
+                              {getInitials(m.name)}
+                            </div>
+                            <div style={{ minWidth: 0 }}>
+                              <div
+                                style={{
+                                  fontWeight: 700,
+                                  fontSize: "0.84rem",
+                                  whiteSpace: "nowrap",
+                                  overflow: "hidden",
+                                  textOverflow: "ellipsis",
+                                }}
+                              >
+                                {m.name}
+                              </div>
+                              <div
+                                className="form-hint"
+                                style={{ fontSize: "0.72rem" }}
+                              >
+                                {isOnLeave
+                                  ? "On Leave"
+                                  : `${mRole.shortLabel} · ${done}/${assigned} done`}
+                              </div>
+                            </div>
+                          </div>
+                          <span
+                            className="mono"
+                            style={{
+                              fontWeight: 800,
+                              fontSize: "0.74rem",
+                              color: isOnLeave
+                                ? "#2563EB"
+                                : left > 0
+                                ? "var(--pink)"
+                                : "var(--posting)",
+                              whiteSpace: "nowrap",
+                            }}
+                          >
+                            {isOnLeave
+                              ? "Leave"
+                              : left > 0
+                              ? `${left} left`
+                              : "Done"}
+                          </span>
+                        </div>
+                      );
+                    })}
+                </div>
 
-              {canManageTeam && (
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
+                {canManageTeam && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    style={{
+                      marginTop: 10,
+                      color: "var(--pink)",
+                      paddingLeft: 4,
+                    }}
+                    onClick={() => setActiveTab("team")}
+                  >
+                    <UserPlus size={14} /> Manage All {state.team.length} Members
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div>
+                <div
                   style={{
-                    marginTop: 10,
-                    color: "var(--pink)",
-                    paddingLeft: 4,
+                    fontWeight: 800,
+                    fontSize: "0.95rem",
+                    marginBottom: 4,
                   }}
-                  onClick={() => setActiveTab("team")}
                 >
-                  <UserPlus size={14} /> Manage All {state.team.length} Members
-                </button>
-              )}
-            </div>
+                  My Daily Status
+                </div>
+                <p className="form-hint" style={{ marginBottom: 12 }}>
+                  Your personal progress for today.
+                </p>
+                <div className="team-mini-row" style={{ cursor: "default" }}>
+                  <div className="team-mini-left">
+                    <div
+                      className="avatar-circle"
+                      style={{
+                        width: 34,
+                        height: 34,
+                        fontSize: "0.74rem",
+                        background: AVATAR_GRADIENTS[0],
+                      }}
+                    >
+                      {getInitials(currentUser.name)}
+                    </div>
+                    <div style={{ minWidth: 0 }}>
+                      <div
+                        style={{
+                          fontWeight: 700,
+                          fontSize: "0.84rem",
+                          whiteSpace: "nowrap",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                        }}
+                      >
+                        {currentUser.name}
+                      </div>
+                      <div className="form-hint" style={{ fontSize: "0.72rem" }}>
+                        {roleMeta.shortLabel} · {myTodayDone}/{myTodayTarget} done
+                      </div>
+                    </div>
+                  </div>
+                  <span
+                    className="mono"
+                    style={{
+                      fontWeight: 800,
+                      fontSize: "0.74rem",
+                      color:
+                        myTodayRemaining > 0 ? "var(--pink)" : "var(--posting)",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {myTodayRemaining > 0 ? `${myTodayRemaining} left` : "Done"}
+                  </span>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="promo-glass-card">
@@ -1130,7 +1311,9 @@ export default function MelaTrackerApp() {
             <div className="promo-blob-2" />
             <div style={{ position: "relative", zIndex: 1 }}>
               <div style={{ fontWeight: 800, fontSize: "0.98rem" }}>
-                Today: {completionPct}% Done
+                {userPerms.canSeeAgencyStats
+                  ? `Today: ${completionPct}% Done`
+                  : `My Today: ${myCompletionPct}% Done`}
               </div>
               <p
                 style={{
@@ -1140,9 +1323,19 @@ export default function MelaTrackerApp() {
                   maxWidth: 190,
                 }}
               >
-                {todayCreated} completed,{" "}
-                <strong>{todayRemaining} remaining</strong> out of {todayTarget}{" "}
-                daily target.
+                {userPerms.canSeeAgencyStats ? (
+                  <>
+                    {todayCreated} completed,{" "}
+                    <strong>{todayRemaining} remaining</strong> out of{" "}
+                    {todayTarget} daily target.
+                  </>
+                ) : (
+                  <>
+                    {myTodayDone} completed,{" "}
+                    <strong>{myTodayRemaining} remaining</strong> out of{" "}
+                    {myTodayTarget} daily target.
+                  </>
+                )}
               </p>
               <button
                 type="button"
@@ -1190,14 +1383,16 @@ export default function MelaTrackerApp() {
           <span>Home</span>
         </button>
 
-        <button
-          type="button"
-          className={`mobile-nav-btn ${activeTab === "clients" ? "active" : ""}`}
-          onClick={() => setActiveTab("clients")}
-        >
-          <Briefcase size={20} />
-          <span>Clients</span>
-        </button>
+        {userPerms.canSeeClientsTab && (
+          <button
+            type="button"
+            className={`mobile-nav-btn ${activeTab === "clients" ? "active" : ""}`}
+            onClick={() => setActiveTab("clients")}
+          >
+            <Briefcase size={20} />
+            <span>Clients</span>
+          </button>
+        )}
 
         <button
           type="button"
@@ -1228,14 +1423,16 @@ export default function MelaTrackerApp() {
           </button>
         ) : null}
 
-        <button
-          type="button"
-          className={`mobile-nav-btn ${activeTab === "reports" ? "active" : ""}`}
-          onClick={() => setActiveTab("reports")}
-        >
-          <FileBarChart2 size={20} />
-          <span>Reports</span>
-        </button>
+        {userPerms.canSeeReportsTab && (
+          <button
+            type="button"
+            className={`mobile-nav-btn ${activeTab === "reports" ? "active" : ""}`}
+            onClick={() => setActiveTab("reports")}
+          >
+            <FileBarChart2 size={20} />
+            <span>Reports</span>
+          </button>
+        )}
       </nav>
 
       {toast && (
