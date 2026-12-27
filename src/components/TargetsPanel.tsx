@@ -12,16 +12,26 @@ import {
   Trash2,
   Clock,
   Sparkles,
+  Users,
+  Briefcase,
 } from "lucide-react";
 import {
   CATEGORY_COLOR_PRESETS,
+  ClientItem,
   MelaSettings,
+  ROLE_META,
+  TeamMember,
   WorkCategoryConfig,
 } from "@/types/tracker";
 
 interface TargetsPanelProps {
   settings: MelaSettings;
+  team: TeamMember[];
+  clients: ClientItem[];
   onSaveSettings: (next: MelaSettings) => void;
+  onUpdateMemberTarget: (memberId: string, dailyTarget: number) => void;
+  onUpdateClientTarget: (clientId: string, monthlyTarget: number) => void;
+  onAddClient: (client: Omit<ClientItem, "id">) => void;
 }
 
 const WORKING_DAYS_PER_WEEK = 6;
@@ -29,13 +39,25 @@ const WORKING_DAYS_PER_MONTH = 25;
 
 export default function TargetsPanel({
   settings,
+  team,
+  clients,
   onSaveSettings,
+  onUpdateMemberTarget,
+  onUpdateClientTarget,
+  onAddClient,
 }: TargetsPanelProps) {
   const [form, setForm] = useState<MelaSettings>(settings);
   const [inputMode, setInputMode] = useState<"daily" | "monthly">("daily");
+
+  // Add new Category Target form
   const [newCatName, setNewCatName] = useState("");
   const [newCatDaily, setNewCatDaily] = useState<number>(5);
-  const [newCatPresetIdx, setNewCatPresetIdx] = useState<number>(3);
+  const [newCatPresetIdx, setNewCatPresetIdx] = useState<number>(4);
+
+  // Add new Client Target form
+  const [newClientName, setNewClientName] = useState("");
+  const [newClientMonthly, setNewClientMonthly] = useState<number>(100);
+  const [newClientColorIdx, setNewClientColorIdx] = useState<number>(1);
 
   React.useEffect(() => {
     setForm(settings);
@@ -78,7 +100,8 @@ export default function TargetsPanel({
     });
   };
 
-  const handleAddCategory = () => {
+  const handleAddCategory = (e: React.FormEvent) => {
+    e.preventDefault();
     const label = newCatName.trim();
     if (!label) return;
     const baseId = label.toLowerCase().replace(/[^a-z0-9]+/g, "_");
@@ -91,7 +114,7 @@ export default function TargetsPanel({
     const newCat: WorkCategoryConfig = {
       id: baseId,
       label,
-      subtitle: "Custom Category",
+      subtitle: "Custom Target",
       color: preset.color,
       bg: preset.bg,
       border: preset.border,
@@ -135,6 +158,25 @@ export default function TargetsPanel({
     onSaveSettings(nextForm);
   };
 
+  const handleAddClientTarget = (e: React.FormEvent) => {
+    e.preventDefault();
+    const label = newClientName.trim();
+    if (!label) return;
+    const m = Math.max(1, Math.floor(Number(newClientMonthly) || 100));
+    const preset =
+      CATEGORY_COLOR_PRESETS[newClientColorIdx] || CATEGORY_COLOR_PRESETS[0];
+    onAddClient({
+      name: label,
+      dailyTarget: Math.max(1, Math.round(m / WORKING_DAYS_PER_MONTH)),
+      weeklyTarget: Math.max(1, Math.round(m / 4)),
+      monthlyTarget: m,
+      color: preset.color,
+      active: true,
+    });
+    setNewClientName("");
+    setNewClientMonthly(100);
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     onSaveSettings(form);
@@ -143,15 +185,17 @@ export default function TargetsPanel({
   const totalDaily = form.categories.reduce((s, c) => s + c.daily, 0);
   const totalWeekly = form.categories.reduce((s, c) => s + c.weekly, 0);
   const totalMonthly = form.categories.reduce((s, c) => s + c.monthly, 0);
+  const activeTeamMembers = team.filter((m) => m.active && m.role !== "admin");
 
   return (
     <div className="stack-lg">
+      {/* Header */}
       <div className="section-header">
         <div>
-          <h1 className="section-title">Simple Target Setup</h1>
+          <h1 className="section-title">All Targets — Category, Team & Client</h1>
           <p className="section-sub">
-            Just enter one number per category — Daily, Weekly, and Monthly
-            goals auto-calculate for you.
+            Manage Category Targets, Team Member Targets, and Client Targets in
+            one place — and add new targets anytime.
           </p>
         </div>
 
@@ -161,7 +205,7 @@ export default function TargetsPanel({
             className={`segmented-btn ${inputMode === "daily" ? "active" : ""}`}
             onClick={() => setInputMode("daily")}
           >
-            Set by Daily
+            Edit by Daily
           </button>
           <button
             type="button"
@@ -170,33 +214,33 @@ export default function TargetsPanel({
             }`}
             onClick={() => setInputMode("monthly")}
           >
-            Set by Monthly
+            Edit by Monthly
           </button>
         </div>
       </div>
 
-      {/* Live Total Summary Bar */}
+      {/* Live Total Agency Summary */}
       <div className="grid-3">
         <div className="kpi-card">
           <div className="kpi-label">
-            <span>Total Daily Goal</span>
+            <span>Agency Daily Goal</span>
             <Sparkles size={14} color="var(--accent)" />
           </div>
           <div className="kpi-value" style={{ color: "var(--accent)" }}>
             {totalDaily}
           </div>
-          <div className="kpi-hint">Per day across all categories</div>
+          <div className="kpi-hint">Across {form.categories.length} categories</div>
         </div>
         <div className="kpi-card">
           <div className="kpi-label">
-            <span>Total Weekly Goal</span>
+            <span>Agency Weekly Goal</span>
           </div>
           <div className="kpi-value">{totalWeekly}</div>
           <div className="kpi-hint">Auto-calculated (6 working days)</div>
         </div>
         <div className="kpi-card">
           <div className="kpi-label">
-            <span>Total Monthly Goal</span>
+            <span>Agency Monthly Goal</span>
           </div>
           <div className="kpi-value" style={{ color: "var(--pink)" }}>
             {totalMonthly}
@@ -205,9 +249,26 @@ export default function TargetsPanel({
         </div>
       </div>
 
-      <form onSubmit={handleSubmit} className="stack-lg">
-        {/* Simple 1-Input Category Cards */}
-        <div className="grid-3">
+      {/* SECTION 1: CATEGORY TARGETS (Video, Graphic, Reel, Ads + Add New Target) */}
+      <form onSubmit={handleSubmit} className="stack-md">
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 10,
+            flexWrap: "wrap",
+          }}
+        >
+          <h2 style={{ fontSize: "1.1rem", fontWeight: 800 }}>
+            1. Category Targets (Video, Graphic, Reel, Ads & Custom)
+          </h2>
+          <button id="save-targets-btn" type="submit" className="btn btn-primary btn-sm">
+            <Save size={14} /> Save Category Targets
+          </button>
+        </div>
+
+        <div className="grid-4">
           {form.categories.map((cat) => {
             const isCore =
               cat.id === "video" ||
@@ -218,7 +279,7 @@ export default function TargetsPanel({
               inputMode === "daily" ? cat.daily : cat.monthly;
 
             return (
-              <div key={cat.id} className="card stack-md">
+              <div key={cat.id} className="card stack-md" style={{ padding: 16 }}>
                 <div
                   style={{
                     display: "flex",
@@ -231,26 +292,35 @@ export default function TargetsPanel({
                     <div
                       className="cat-icon-box"
                       style={{
+                        width: 36,
+                        height: 36,
+                        borderRadius: 11,
                         background: cat.bg,
                         color: cat.color,
                         border: `1px solid ${cat.border}`,
+                        display: "grid",
+                        placeItems: "center",
                       }}
                     >
                       {cat.id === "video" ? (
-                        <Video size={20} />
+                        <Video size={18} />
                       ) : cat.id === "graphic" ? (
-                        <ImageIcon size={20} />
+                        <ImageIcon size={18} />
                       ) : cat.id === "reel" ? (
-                        <Clapperboard size={20} />
+                        <Clapperboard size={18} />
                       ) : cat.id === "ads" ? (
-                        <Megaphone size={20} />
+                        <Megaphone size={18} />
                       ) : (
-                        <Layers size={20} />
+                        <Layers size={18} />
                       )}
                     </div>
                     <div>
-                      <div className="cat-name">{cat.label}</div>
-                      <div className="cat-hindi">{cat.subtitle}</div>
+                      <div style={{ fontWeight: 800, fontSize: "0.95rem" }}>
+                        {cat.label}
+                      </div>
+                      <div className="form-hint" style={{ fontSize: "0.7rem" }}>
+                        {cat.subtitle}
+                      </div>
                     </div>
                   </div>
 
@@ -259,7 +329,7 @@ export default function TargetsPanel({
                       type="button"
                       className="btn btn-ghost btn-sm"
                       onClick={() => handleRemoveCategory(cat.id)}
-                      title="Remove custom category"
+                      title="Remove target category"
                     >
                       <Trash2 size={14} />
                     </button>
@@ -271,16 +341,14 @@ export default function TargetsPanel({
                     htmlFor={`target-${cat.id}-main`}
                     className="form-label"
                   >
-                    {inputMode === "daily"
-                      ? `Daily ${cat.label} Target`
-                      : `Monthly ${cat.label} Target`}
+                    {inputMode === "daily" ? "Daily Goal" : "Monthly Goal"}
                   </label>
                   <input
                     id={`target-${cat.id}-main`}
                     type="number"
                     min={0}
                     className="input mono"
-                    style={{ fontSize: "1.2rem", fontWeight: 800 }}
+                    style={{ fontSize: "1.15rem", fontWeight: 800 }}
                     value={currentVal}
                     onChange={(e) =>
                       updateCategoryTarget(cat.id, e.target.value)
@@ -288,28 +356,37 @@ export default function TargetsPanel({
                   />
                 </div>
 
-                {/* Auto-calculated Breakdown */}
                 <div className="member-stats-strip">
                   <div>
-                    <div className="mono" style={{ fontWeight: 800 }}>
+                    <div className="mono" style={{ fontWeight: 800, fontSize: "0.85rem" }}>
                       {cat.daily}
                     </div>
-                    <div className="form-hint">Daily</div>
+                    <div className="form-hint" style={{ fontSize: "0.68rem" }}>
+                      Day
+                    </div>
                   </div>
                   <div>
-                    <div className="mono" style={{ fontWeight: 800 }}>
+                    <div className="mono" style={{ fontWeight: 800, fontSize: "0.85rem" }}>
                       {cat.weekly}
                     </div>
-                    <div className="form-hint">Weekly</div>
+                    <div className="form-hint" style={{ fontSize: "0.68rem" }}>
+                      Week
+                    </div>
                   </div>
                   <div>
                     <div
                       className="mono"
-                      style={{ fontWeight: 800, color: cat.color }}
+                      style={{
+                        fontWeight: 800,
+                        fontSize: "0.85rem",
+                        color: cat.color,
+                      }}
                     >
                       {cat.monthly}
                     </div>
-                    <div className="form-hint">Monthly</div>
+                    <div className="form-hint" style={{ fontSize: "0.68rem" }}>
+                      Month
+                    </div>
                   </div>
                 </div>
               </div>
@@ -317,7 +394,7 @@ export default function TargetsPanel({
           })}
         </div>
 
-        {/* Agency Name & Daily Deadline */}
+        {/* Workspace Name & Daily Deadline */}
         <div className="card">
           <div className="grid-3" style={{ alignItems: "end" }}>
             <div className="form-group">
@@ -358,42 +435,37 @@ export default function TargetsPanel({
               />
             </div>
 
-            <button
-              id="save-targets-btn"
-              type="submit"
-              className="btn btn-primary"
-              style={{ minHeight: 44 }}
-            >
-              <Save size={16} />
-              Save All Targets
+            <button type="submit" className="btn btn-primary" style={{ minHeight: 42 }}>
+              <Save size={15} /> Save Settings
             </button>
           </div>
         </div>
       </form>
 
-      {/* Add Custom Category */}
+      {/* ADD NEW TARGET CATEGORY */}
       <div className="card">
-        <h2 style={{ fontSize: "1rem", fontWeight: 800, marginBottom: 12 }}>
-          Add Custom Category (Carousel, Story, Ad Creative, Script...)
-        </h2>
-        <div className="grid-3" style={{ alignItems: "end" }}>
+        <h3 style={{ fontSize: "0.96rem", fontWeight: 800, marginBottom: 10 }}>
+          + Add New Target Category (e.g. Carousel, Story, YouTube, Script)
+        </h3>
+        <form onSubmit={handleAddCategory} className="grid-3" style={{ alignItems: "end" }}>
           <div className="form-group">
             <label htmlFor="new-cat-name" className="form-label">
-              Category Name
+              Target Name
             </label>
             <input
               id="new-cat-name"
               type="text"
               className="input"
-              placeholder="e.g. Carousel"
+              placeholder="e.g. Carousel / Story / Script"
               value={newCatName}
               onChange={(e) => setNewCatName(e.target.value)}
+              required
             />
           </div>
 
           <div className="form-group">
             <label htmlFor="new-cat-daily" className="form-label">
-              Daily Target
+              Daily Goal (Auto: {newCatDaily * 6}/wk · {newCatDaily * 25}/mo)
             </label>
             <input
               id="new-cat-daily"
@@ -407,7 +479,7 @@ export default function TargetsPanel({
             />
           </div>
 
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, justifyContent: "space-between" }}>
             <div style={{ display: "flex", gap: 5 }}>
               {CATEGORY_COLOR_PRESETS.map((p, idx) => (
                 <button
@@ -429,15 +501,212 @@ export default function TargetsPanel({
                 />
               ))}
             </div>
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              onClick={handleAddCategory}
-            >
-              <Plus size={14} /> Add
+            <button type="submit" className="btn btn-primary btn-sm">
+              <Plus size={14} /> Add Target
             </button>
           </div>
+        </form>
+      </div>
+
+      {/* SECTION 2: TEAM MEMBER TARGETS */}
+      <div className="card stack-md">
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <Users size={18} color="var(--accent)" />
+          <div>
+            <h2 style={{ fontSize: "1.06rem", fontWeight: 800 }}>
+              2. Team Member Targets
+            </h2>
+            <p className="form-hint">
+              Set each team member&apos;s Daily Target — Weekly and Monthly goals
+              update automatically.
+            </p>
+          </div>
         </div>
+
+        <div className="grid-2">
+          {activeTeamMembers.map((m) => {
+            const rMeta = ROLE_META[m.role];
+            const daily = m.dailyTarget ?? 0;
+            return (
+              <div key={m.id} className="squircle-row">
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontWeight: 800, fontSize: "0.92rem" }}>
+                    {m.name}
+                  </div>
+                  <div style={{ display: "flex", gap: 6, marginTop: 4, flexWrap: "wrap" }}>
+                    <span
+                      className="pill"
+                      style={{ background: rMeta.bg, color: rMeta.color }}
+                    >
+                      {rMeta.shortLabel}
+                    </span>
+                    <span className="form-hint mono">
+                      {daily * 6}/wk · {daily * 25}/mo
+                    </span>
+                  </div>
+                </div>
+
+                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  <span className="form-hint" style={{ fontWeight: 700 }}>
+                    Daily:
+                  </span>
+                  <input
+                    type="number"
+                    min={0}
+                    className="input mono"
+                    style={{ width: 82, padding: "7px 10px", fontWeight: 800 }}
+                    value={daily}
+                    onChange={(e) =>
+                      onUpdateMemberTarget(
+                        m.id,
+                        Math.max(0, Math.floor(Number(e.target.value) || 0))
+                      )
+                    }
+                    aria-label={`${m.name} daily target`}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* SECTION 3: CLIENT TARGETS + ADD NEW CLIENT TARGET */}
+      <div className="card stack-md">
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <Briefcase size={18} color="var(--pink)" />
+          <div>
+            <h2 style={{ fontSize: "1.06rem", fontWeight: 800 }}>
+              3. Client Targets
+            </h2>
+            <p className="form-hint">
+              Set each Client&apos;s Monthly Goal — Daily and Weekly targets
+              auto-calculate instantly.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid-2">
+          {clients.map((c) => {
+            const monthly = c.monthlyTarget;
+            const daily = Math.max(1, Math.round(monthly / WORKING_DAYS_PER_MONTH));
+            const weekly = Math.max(1, Math.round(monthly / 4));
+            return (
+              <div key={c.id} className="squircle-row">
+                <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+                  <div
+                    className="squircle-icon"
+                    style={{
+                      width: 34,
+                      height: 34,
+                      borderRadius: 10,
+                      background: c.color,
+                    }}
+                  >
+                    <Briefcase size={15} />
+                  </div>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontWeight: 800, fontSize: "0.92rem" }}>
+                      {c.name}
+                    </div>
+                    <div className="form-hint mono">
+                      ~{daily}/day · ~{weekly}/wk
+                    </div>
+                  </div>
+                </div>
+
+                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  <span className="form-hint" style={{ fontWeight: 700 }}>
+                    Monthly:
+                  </span>
+                  <input
+                    type="number"
+                    min={1}
+                    className="input mono"
+                    style={{ width: 88, padding: "7px 10px", fontWeight: 800 }}
+                    value={monthly}
+                    onChange={(e) =>
+                      onUpdateClientTarget(
+                        c.id,
+                        Math.max(1, Math.floor(Number(e.target.value) || 1))
+                      )
+                    }
+                    aria-label={`${c.name} monthly target`}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Quick Add New Client Target right inside Targets */}
+        <form
+          onSubmit={handleAddClientTarget}
+          className="grid-3"
+          style={{
+            alignItems: "end",
+            paddingTop: 12,
+            borderTop: "1px dashed var(--border-strong)",
+          }}
+        >
+          <div className="form-group">
+            <label htmlFor="target-new-client" className="form-label">
+              + Add New Client Target
+            </label>
+            <input
+              id="target-new-client"
+              type="text"
+              className="input"
+              placeholder="e.g. New Brand Name"
+              value={newClientName}
+              onChange={(e) => setNewClientName(e.target.value)}
+              required
+            />
+          </div>
+
+          <div className="form-group">
+            <label htmlFor="target-new-client-mo" className="form-label">
+              Monthly Goal (Auto: ~{Math.max(1, Math.round(newClientMonthly / 25))}/day)
+            </label>
+            <input
+              id="target-new-client-mo"
+              type="number"
+              min={1}
+              className="input mono"
+              value={newClientMonthly}
+              onChange={(e) =>
+                setNewClientMonthly(Math.max(1, Number(e.target.value) || 1))
+              }
+            />
+          </div>
+
+          <div style={{ display: "flex", alignItems: "center", gap: 10, justifyContent: "space-between" }}>
+            <div style={{ display: "flex", gap: 5 }}>
+              {CATEGORY_COLOR_PRESETS.map((p, idx) => (
+                <button
+                  key={p.color}
+                  type="button"
+                  onClick={() => setNewClientColorIdx(idx)}
+                  title={p.name}
+                  style={{
+                    width: 22,
+                    height: 22,
+                    borderRadius: 999,
+                    background: p.color,
+                    border:
+                      newClientColorIdx === idx
+                        ? "3px solid #161126"
+                        : "2px solid #fff",
+                    cursor: "pointer",
+                  }}
+                />
+              ))}
+            </div>
+            <button type="submit" className="btn btn-primary btn-sm">
+              <Plus size={14} /> Add Client
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   );

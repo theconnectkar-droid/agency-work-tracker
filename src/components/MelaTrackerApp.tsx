@@ -814,7 +814,39 @@ export default function MelaTrackerApp() {
           {activeTab === "targets" && isAdmin && (
             <TargetsPanel
               settings={state.settings}
+              team={state.team}
+              clients={state.clients}
               onSaveSettings={handleSaveSettings}
+              onUpdateMemberTarget={(memberId, dailyTarget) => {
+                updateState((prev) => ({
+                  ...prev,
+                  team: prev.team.map((m) =>
+                    m.id === memberId ? { ...m, dailyTarget } : m
+                  ),
+                }));
+              }}
+              onUpdateClientTarget={(clientId, monthlyTarget) => {
+                updateState((prev) => ({
+                  ...prev,
+                  clients: prev.clients.map((c) =>
+                    c.id === clientId
+                      ? {
+                          ...c,
+                          monthlyTarget,
+                          dailyTarget: Math.max(
+                            1,
+                            Math.round(monthlyTarget / 25)
+                          ),
+                          weeklyTarget: Math.max(
+                            1,
+                            Math.round(monthlyTarget / 4)
+                          ),
+                        }
+                      : c
+                  ),
+                }));
+              }}
+              onAddClient={handleAddClient}
             />
           )}
 
