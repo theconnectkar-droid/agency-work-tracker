@@ -10,20 +10,25 @@ import {
   Video,
   Image as ImageIcon,
   Clapperboard,
+  Layers,
 } from "lucide-react";
 import {
-  CATEGORY_META,
+  ClientItem,
   PLATFORMS,
   Platform,
   ROLE_META,
   TeamMember,
   WorkCategory,
+  WorkCategoryConfig,
   WorkEntry,
+  getCategoryMeta,
 } from "@/types/tracker";
 import { formatReadableDate } from "@/lib/storage";
 
 interface MemberLogModalProps {
   member: TeamMember;
+  categories: WorkCategoryConfig[];
+  clients: ClientItem[];
   entries: WorkEntry[];
   selectedDate: string;
   onClose: () => void;
@@ -31,11 +36,12 @@ interface MemberLogModalProps {
   onDeleteEntry: (id: string) => void;
 }
 
-const CATEGORIES: WorkCategory[] = ["video", "graphic", "reel"];
 const QUICK_COUNTS = [1, 2, 5, 10];
 
 export default function MemberLogModal({
   member,
+  categories,
+  clients,
   entries,
   selectedDate,
   onClose,
@@ -43,6 +49,7 @@ export default function MemberLogModal({
   onDeleteEntry,
 }: MemberLogModalProps) {
   const isPosting = member.role === "posting";
+  const isFlexibleCreator = member.role === "creator";
   const lockedCategory: WorkCategory | null =
     member.role === "video" ||
     member.role === "graphic" ||
@@ -54,8 +61,9 @@ export default function MemberLogModal({
     isPosting ? "posted" : "created"
   );
   const [category, setCategory] = useState<WorkCategory>(
-    lockedCategory ?? "video"
+    lockedCategory ?? categories[0]?.id ?? "video"
   );
+  const [clientId, setClientId] = useState<string>(clients[0]?.id ?? "");
   const [platform, setPlatform] = useState<Platform>("Instagram");
   const [customCount, setCustomCount] = useState<number>(1);
   const [title, setTitle] = useState("");
@@ -68,7 +76,9 @@ export default function MemberLogModal({
       : "created";
 
   const effectiveCategory: WorkCategory =
-    effectiveKind === "created" && lockedCategory ? lockedCategory : category;
+    effectiveKind === "created" && lockedCategory && !isFlexibleCreator
+      ? lockedCategory
+      : category;
 
   const memberTodayEntries = entries
     .filter((e) => e.date === selectedDate && e.memberId === member.id)
@@ -78,7 +88,8 @@ export default function MemberLogModal({
   const assignedToday = member.dailyTarget ?? 0;
   const remainingToday = Math.max(0, assignedToday - doneToday);
   const roleMeta = ROLE_META[member.role];
-  const activeCatMeta = CATEGORY_META[effectiveCategory];
+  const activeCatMeta = getCategoryMeta(categories, effectiveCategory);
+  const selectedClient = clients.find((c) => c.id === clientId);
 
   const handleLog = (qty: number) => {
     const safeCount = Math.max(1, Math.floor(Number(qty) || 1));
@@ -91,9 +102,12 @@ export default function MemberLogModal({
     onAddEntry({
       kind: effectiveKind,
       category: effectiveCategory,
+      clientId: selectedClient?.id,
+      clientName: selectedClient?.name,
       count: safeCount,
       title: title.trim() || defaultTitle,
       platform: effectiveKind === "posted" ? platform : undefined,
+      approvalStatus: effectiveKind === "created" ? "approved" : undefined,
       date: selectedDate,
       memberId: member.id,
       memberName: member.name,
@@ -115,7 +129,6 @@ export default function MemberLogModal({
       }}
     >
       <div className="modal-card stack-md">
-        {/* Header */}
         <div
           style={{
             display: "flex",
@@ -125,7 +138,14 @@ export default function MemberLogModal({
           }}
         >
           <div>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                flexWrap: "wrap",
+              }}
+            >
               <h2 style={{ fontSize: "1.2rem", fontWeight: 800 }}>
                 {member.name}
               </h2>
@@ -151,10 +171,12 @@ export default function MemberLogModal({
           </button>
         </div>
 
-        {/* Member's Today Task Summary */}
         <div className="member-stats-strip">
           <div>
-            <div className="mono" style={{ fontSize: "1.25rem", fontWeight: 800 }}>
+            <div
+              className="mono"
+              style={{ fontSize: "1.25rem", fontWeight: 800 }}
+            >
               {assignedToday}
             </div>
             <div className="form-hint">Assigned Today</div>
@@ -187,7 +209,6 @@ export default function MemberLogModal({
           </div>
         </div>
 
-        {/* Admin entry kind toggle if logging for an Admin */}
         {member.role === "admin" && (
           <div className="segmented" style={{ alignSelf: "flex-start" }}>
             <button
@@ -211,40 +232,58 @@ export default function MemberLogModal({
           </div>
         )}
 
-        {/* Category Picker for Posting or Admin */}
-        {(!lockedCategory || effectiveKind === "posted") && (
+        {clients.length > 0 && (
+          <div className="form-group">
+            <label className="form-label">Client / Brand</label>
+            <div className="chip-row">
+              {clients.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  className={`chip-btn ${clientId === c.id ? "active" : ""}`}
+                  onClick={() => setClientId(c.id)}
+                >
+                  {c.name}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {(!lockedCategory || effectiveKind === "posted" || isFlexibleCreator) && (
           <div className="form-group">
             <label className="form-label">Category</label>
             <div
               style={{
                 display: "grid",
-                gridTemplateColumns: "repeat(3, 1fr)",
+                gridTemplateColumns: "repeat(auto-fit, minmax(95px, 1fr))",
                 gap: 8,
               }}
             >
-              {CATEGORIES.map((cat) => {
-                const meta = CATEGORY_META[cat];
-                const active = effectiveCategory === cat;
+              {categories.map((cat) => {
+                const active = effectiveCategory === cat.id;
                 return (
                   <button
-                    key={cat}
+                    key={cat.id}
                     type="button"
                     className="btn btn-sm"
-                    onClick={() => setCategory(cat)}
+                    onClick={() => setCategory(cat.id)}
                     style={{
-                      background: active ? meta.bg : "var(--bg-canvas)",
-                      color: active ? meta.color : "var(--text)",
-                      borderColor: active ? meta.color : "var(--border)",
+                      background: active ? cat.bg : "var(--bg-canvas)",
+                      color: active ? cat.color : "var(--text)",
+                      borderColor: active ? cat.color : "var(--border)",
                     }}
                   >
-                    {cat === "video" ? (
+                    {cat.id === "video" ? (
                       <Video size={14} />
-                    ) : cat === "graphic" ? (
+                    ) : cat.id === "graphic" ? (
                       <ImageIcon size={14} />
-                    ) : (
+                    ) : cat.id === "reel" ? (
                       <Clapperboard size={14} />
+                    ) : (
+                      <Layers size={14} />
                     )}
-                    {meta.label}
+                    {cat.label}
                   </button>
                 );
               })}
@@ -252,7 +291,6 @@ export default function MemberLogModal({
           </div>
         )}
 
-        {/* Platform selector for Posting */}
         {effectiveKind === "posted" && (
           <div className="form-group">
             <label className="form-label">Platform</label>
@@ -271,7 +309,6 @@ export default function MemberLogModal({
           </div>
         )}
 
-        {/* 1-Tap Quick Buttons */}
         <div className="form-group">
           <label
             className="form-label"
@@ -292,13 +329,14 @@ export default function MemberLogModal({
                 onClick={() => handleLog(n)}
               >
                 +{n}
-                <span>{effectiveKind === "posted" ? "Posted" : "Created"}</span>
+                <span>
+                  {effectiveKind === "posted" ? "Posted" : "Created"}
+                </span>
               </button>
             ))}
           </div>
         </div>
 
-        {/* Optional Title + Custom Stepper */}
         <input
           type="text"
           className="input"
@@ -354,7 +392,6 @@ export default function MemberLogModal({
           </button>
         </div>
 
-        {/* Member's Today Entries */}
         {memberTodayEntries.length > 0 && (
           <div
             style={{
@@ -369,10 +406,14 @@ export default function MemberLogModal({
               {member.name}&apos;s Entries Today ({memberTodayEntries.length})
             </div>
             {memberTodayEntries.slice(0, 5).map((entry) => {
-              const cMeta = CATEGORY_META[entry.category];
+              const cMeta = getCategoryMeta(categories, entry.category);
               const isPost = entry.kind === "posted";
               return (
-                <div key={entry.id} className="feed-item" style={{ padding: "9px 12px" }}>
+                <div
+                  key={entry.id}
+                  className="feed-item"
+                  style={{ padding: "9px 12px" }}
+                >
                   <div className="feed-left">
                     <div
                       className="feed-count-box"
@@ -392,6 +433,7 @@ export default function MemberLogModal({
                       </div>
                       <div className="form-hint">
                         {isPost ? "Posted" : "Created"} · {cMeta.label}
+                        {entry.clientName ? ` · ${entry.clientName}` : ""}
                         {entry.platform ? ` · ${entry.platform}` : ""}
                       </div>
                     </div>

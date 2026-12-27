@@ -35,7 +35,14 @@ interface TeamPanelProps {
   onCopySuccess: (msg: string) => void;
 }
 
-const ROLES: UserRole[] = ["video", "graphic", "reel", "posting", "admin"];
+const ROLES: UserRole[] = [
+  "video",
+  "graphic",
+  "reel",
+  "creator",
+  "posting",
+  "admin",
+];
 
 export default function TeamPanel({
   team,

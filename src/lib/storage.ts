@@ -1,4 +1,9 @@
-import { TrackerState, WorkCategory, WorkEntry } from "@/types/tracker";
+import {
+  DEFAULT_CATEGORIES,
+  TrackerState,
+  WorkCategoryConfig,
+  WorkEntry,
+} from "@/types/tracker";
 
 export const STORAGE_KEY = "connectkar_agency_work_tracker_v1";
 export const LEGACY_STORAGE_KEY = "connectkar_mela_work_tracker_v1";
@@ -34,7 +39,6 @@ export function formatReadableDate(iso: string): string {
   });
 }
 
-/** Returns Monday..Sunday ISO range for the week containing `dateISO` */
 export function getWeekRange(dateISO: string): {
   start: string;
   end: string;
@@ -42,7 +46,7 @@ export function getWeekRange(dateISO: string): {
 } {
   const [y, m, d] = dateISO.split("-").map(Number);
   const dt = new Date(y, (m || 1) - 1, d || 1);
-  const dayOfWeek = dt.getDay(); // 0=Sun..6=Sat
+  const dayOfWeek = dt.getDay();
   const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
 
   const startDt = new Date(dt);
@@ -65,7 +69,6 @@ export function getWeekRange(dateISO: string): {
   };
 }
 
-/** Returns YYYY-MM prefix and readable Month Year label for `dateISO` */
 export function getMonthInfo(dateISO: string): {
   prefix: string;
   label: string;
@@ -182,6 +185,10 @@ export function createInitialState(): TrackerState {
   const yesterday = getOffsetDateISO(-1);
   const endDate = getOffsetDateISO(30);
 
+  const categories: WorkCategoryConfig[] = DEFAULT_CATEGORIES.map((c) => ({
+    ...c,
+  }));
+
   return {
     settings: {
       melaName: "ConnectKar Agency",
@@ -189,12 +196,37 @@ export function createInitialState(): TrackerState {
       startDate: yesterday,
       endDate,
       dailyDeadline: "20:00",
+      cloudSyncUrl: "",
+      categories,
       targets: {
         video: { daily: 5, weekly: 30, monthly: 120, total: 360 },
         graphic: { daily: 12, weekly: 72, monthly: 280, total: 840 },
         reel: { daily: 8, weekly: 48, monthly: 190, total: 570 },
       },
     },
+    clients: [
+      {
+        id: "cli_connectkar",
+        name: "ConnectKar Brand",
+        monthlyTarget: 120,
+        color: "#6C2BD9",
+        active: true,
+      },
+      {
+        id: "cli_alpha",
+        name: "Client Alpha",
+        monthlyTarget: 80,
+        color: "#FF4D82",
+        active: true,
+      },
+      {
+        id: "cli_beta",
+        name: "Client Beta",
+        monthlyTarget: 60,
+        color: "#059669",
+        active: true,
+      },
+    ],
     team: [
       {
         id: "mem_admin",
@@ -257,9 +289,12 @@ export function createInitialState(): TrackerState {
         id: "ent_demo_1",
         kind: "created",
         category: "video",
+        clientId: "cli_connectkar",
+        clientName: "ConnectKar Brand",
         count: 3,
         title: "Client Promo & Brand Story Videos",
         notes: "HD export uploaded to shared Drive",
+        approvalStatus: "approved",
         date: today,
         memberId: "mem_video_1",
         memberName: "Rahul (Video)",
@@ -270,9 +305,12 @@ export function createInitialState(): TrackerState {
         id: "ent_demo_2",
         kind: "created",
         category: "graphic",
+        clientId: "cli_alpha",
+        clientName: "Client Alpha",
         count: 8,
         title: "Campaign Carousels & Offer Creatives",
         notes: "Instagram + WhatsApp sizes ready",
+        approvalStatus: "pending",
         date: today,
         memberId: "mem_graphic_1",
         memberName: "Priya (Graphic)",
@@ -283,9 +321,12 @@ export function createInitialState(): TrackerState {
         id: "ent_demo_3",
         kind: "created",
         category: "reel",
+        clientId: "cli_beta",
+        clientName: "Client Beta",
         count: 5,
         title: "Trending Product & Behind-the-Scenes Reels",
         notes: "Trending audio added",
+        approvalStatus: "approved",
         date: today,
         memberId: "mem_reel_1",
         memberName: "Aman (Reel)",
@@ -296,6 +337,8 @@ export function createInitialState(): TrackerState {
         id: "ent_demo_4",
         kind: "posted",
         category: "video",
+        clientId: "cli_connectkar",
+        clientName: "ConnectKar Brand",
         count: 2,
         title: "Client Brand Video & Testimonial Live",
         platform: "YouTube",
@@ -310,6 +353,8 @@ export function createInitialState(): TrackerState {
         id: "ent_demo_5",
         kind: "posted",
         category: "graphic",
+        clientId: "cli_alpha",
+        clientName: "Client Alpha",
         count: 6,
         title: "Morning Campaign Posts & Stories Live",
         platform: "Instagram",
@@ -324,6 +369,8 @@ export function createInitialState(): TrackerState {
         id: "ent_demo_6",
         kind: "posted",
         category: "reel",
+        clientId: "cli_beta",
+        clientName: "Client Beta",
         count: 4,
         title: "Client Reels Published",
         platform: "Instagram",
@@ -335,32 +382,63 @@ export function createInitialState(): TrackerState {
         createdAt: new Date().toISOString(),
       },
     ],
+    leaveDates: {},
+    updatedAt: new Date().toISOString(),
   };
 }
 
-function normalizeState(parsed: TrackerState): TrackerState {
-  const cats: WorkCategory[] = ["video", "graphic", "reel"];
-  const fixedTargets = { ...parsed.settings.targets };
-  for (const cat of cats) {
-    const t = fixedTargets[cat];
-    const daily = t?.daily ?? 5;
-    fixedTargets[cat] = {
-      daily,
-      weekly: t?.weekly ?? daily * 6,
-      monthly: t?.monthly ?? daily * 25,
-      total: t?.total ?? daily * 60,
-    };
-  }
+export function normalizeState(parsed: TrackerState): TrackerState {
+  const fallback = createInitialState();
+
+  // Ensure categories array exists and stays synced with targets
+  let categories: WorkCategoryConfig[] =
+    Array.isArray(parsed.settings?.categories) &&
+    parsed.settings.categories.length > 0
+      ? parsed.settings.categories
+      : DEFAULT_CATEGORIES.map((c) => {
+          const oldT = parsed.settings?.targets?.[c.id];
+          const daily = oldT?.daily ?? c.daily;
+          return {
+            ...c,
+            daily,
+            weekly: oldT?.weekly ?? daily * 6,
+            monthly: oldT?.monthly ?? daily * 25,
+            total: oldT?.total ?? daily * 60,
+          };
+        });
+
+  const targets: Record<
+    string,
+    { daily: number; weekly: number; monthly: number; total: number }
+  > = {};
+  categories = categories.map((c) => {
+    const daily = c.daily ?? 5;
+    const weekly = c.weekly ?? daily * 6;
+    const monthly = c.monthly ?? daily * 25;
+    const total = c.total ?? daily * 60;
+    targets[c.id] = { daily, weekly, monthly, total };
+    return { ...c, daily, weekly, monthly, total };
+  });
 
   const name =
-    !parsed.settings.melaName ||
+    !parsed.settings?.melaName ||
     parsed.settings.melaName === "ConnectKar Mela 2026"
       ? "ConnectKar Agency"
       : parsed.settings.melaName;
   const location =
-    parsed.settings.location === "Main Mela Ground"
+    parsed.settings?.location === "Main Mela Ground"
       ? "Agency HQ"
-      : parsed.settings.location;
+      : parsed.settings?.location || "Agency HQ";
+
+  const clients =
+    Array.isArray(parsed.clients) && parsed.clients.length > 0
+      ? parsed.clients
+      : fallback.clients;
+
+  const leaveDates =
+    parsed.leaveDates && typeof parsed.leaveDates === "object"
+      ? parsed.leaveDates
+      : {};
 
   return {
     ...parsed,
@@ -368,9 +446,14 @@ function normalizeState(parsed: TrackerState): TrackerState {
       ...parsed.settings,
       melaName: name,
       location,
-      dailyDeadline: parsed.settings.dailyDeadline || "20:00",
-      targets: fixedTargets,
+      dailyDeadline: parsed.settings?.dailyDeadline || "20:00",
+      cloudSyncUrl: parsed.settings?.cloudSyncUrl || "",
+      categories,
+      targets,
     },
+    clients,
+    leaveDates,
+    updatedAt: parsed.updatedAt || new Date().toISOString(),
   };
 }
 
@@ -432,12 +515,56 @@ export function saveSessionUserId(userId: string | null): void {
   }
 }
 
+/** Normalize a Firebase Realtime Database URL to a clean JSON endpoint */
+export function buildFirebaseEndpoint(baseUrl: string): string | null {
+  const clean = baseUrl.trim().replace(/\/+$/, "");
+  if (!clean.startsWith("https://")) return null;
+  if (clean.endsWith(".json")) return clean;
+  return `${clean}/agency_work_tracker.json`;
+}
+
+export async function pushStateToCloud(
+  cloudSyncUrl: string,
+  state: TrackerState
+): Promise<boolean> {
+  const endpoint = buildFirebaseEndpoint(cloudSyncUrl);
+  if (!endpoint) return false;
+  try {
+    const res = await fetch(endpoint, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(state),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function pullStateFromCloud(
+  cloudSyncUrl: string
+): Promise<TrackerState | null> {
+  const endpoint = buildFirebaseEndpoint(cloudSyncUrl);
+  if (!endpoint) return null;
+  try {
+    const res = await fetch(endpoint, { method: "GET", cache: "no-store" });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (!data || !data.settings || !Array.isArray(data.team)) return null;
+    return normalizeState(data as TrackerState);
+  } catch {
+    return null;
+  }
+}
+
 export function exportEntriesToCSV(entries: WorkEntry[], agencyName: string): void {
   const headers = [
     "Date",
     "Type",
     "Category",
+    "Client",
     "Count",
+    "Approval",
     "Title",
     "Platform",
     "Team Member",
@@ -458,7 +585,9 @@ export function exportEntriesToCSV(entries: WorkEntry[], agencyName: string): vo
     e.date,
     e.kind === "created" ? "Created" : "Posted",
     e.category.toUpperCase(),
+    e.clientName ?? "General",
     e.count,
+    e.kind === "created" ? (e.approvalStatus ?? "pending").toUpperCase() : "PUBLISHED",
     e.title,
     e.platform ?? "",
     e.memberName,

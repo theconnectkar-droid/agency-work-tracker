@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Sparkles,
   LayoutDashboard,
@@ -14,15 +14,19 @@ import {
   Search,
   UserPlus,
   Bell,
+  Briefcase,
+  Cloud,
 } from "lucide-react";
 import {
-  CATEGORY_META,
+  ApprovalStatus,
+  ClientItem,
   MelaSettings,
   ROLE_META,
   TeamMember,
   TrackerState,
   WorkCategory,
   WorkEntry,
+  getCategoryMeta,
 } from "@/types/tracker";
 import {
   createInitialState,
@@ -30,6 +34,8 @@ import {
   getTodayISO,
   loadSessionUserId,
   loadTrackerState,
+  pullStateFromCloud,
+  pushStateToCloud,
   saveSessionUserId,
   saveTrackerState,
 } from "@/lib/storage";
@@ -39,9 +45,16 @@ import WorkEntryPanel from "./WorkEntryPanel";
 import TargetsPanel from "./TargetsPanel";
 import TeamPanel from "./TeamPanel";
 import ReportsPanel from "./ReportsPanel";
+import ClientsPanel from "./ClientsPanel";
 import MemberLogModal from "./MemberLogModal";
 
-type ActiveTab = "overview" | "add" | "targets" | "team" | "reports";
+type ActiveTab =
+  | "overview"
+  | "add"
+  | "clients"
+  | "targets"
+  | "team"
+  | "reports";
 
 const AVATAR_GRADIENTS = [
   "linear-gradient(135deg, #6c2bd9, #a855f7)",
@@ -70,15 +83,66 @@ export default function MelaTrackerApp() {
   const [activeMemberModalId, setActiveMemberModalId] = useState<string | null>(
     null
   );
+  const [syncStatus, setSyncStatus] = useState<
+    "local" | "connected" | "syncing" | "error"
+  >("local");
   const [toast, setToast] = useState<string | null>(null);
+  const stateRef = useRef<TrackerState>(state);
+  stateRef.current = state;
 
   useEffect(() => {
     const loaded = loadTrackerState();
     const savedUser = loadSessionUserId();
+
+    // Support ?sync=<firebase-url> auto-connect for team members
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const syncParam = params.get("sync");
+      if (syncParam && syncParam.startsWith("https://")) {
+        loaded.settings.cloudSyncUrl = syncParam;
+        saveTrackerState(loaded);
+      }
+    }
+
     setState(loaded);
     setSessionUserId(savedUser);
     setHydrated(true);
+
+    if (loaded.settings.cloudSyncUrl) {
+      setSyncStatus("syncing");
+      pullStateFromCloud(loaded.settings.cloudSyncUrl).then((remote) => {
+        if (remote) {
+          setState(remote);
+          saveTrackerState(remote);
+          setSyncStatus("connected");
+        } else {
+          // If remote is empty, seed it with local state
+          pushStateToCloud(loaded.settings.cloudSyncUrl!, loaded).then((ok) => {
+            setSyncStatus(ok ? "connected" : "error");
+          });
+        }
+      });
+    }
   }, []);
+
+  // Poll cloud DB every 6 seconds when Cloud Sync is active
+  useEffect(() => {
+    const cloudUrl = state.settings.cloudSyncUrl;
+    if (!hydrated || !cloudUrl) return;
+    const interval = setInterval(async () => {
+      const remote = await pullStateFromCloud(cloudUrl);
+      if (
+        remote &&
+        remote.updatedAt &&
+        remote.updatedAt > (stateRef.current.updatedAt || "")
+      ) {
+        setState(remote);
+        saveTrackerState(remote);
+        setSyncStatus("connected");
+      }
+    }, 6000);
+    return () => clearInterval(interval);
+  }, [hydrated, state.settings.cloudSyncUrl]);
 
   const notify = (msg: string) => {
     setToast(msg);
@@ -92,8 +156,17 @@ export default function MelaTrackerApp() {
 
   const updateState = (updater: (prev: TrackerState) => TrackerState) => {
     setState((prev) => {
-      const next = updater(prev);
+      const next: TrackerState = {
+        ...updater(prev),
+        updatedAt: new Date().toISOString(),
+      };
       saveTrackerState(next);
+      if (next.settings.cloudSyncUrl) {
+        setSyncStatus("syncing");
+        pushStateToCloud(next.settings.cloudSyncUrl, next).then((ok) => {
+          setSyncStatus(ok ? "connected" : "error");
+        });
+      }
       return next;
     });
   };
@@ -125,14 +198,18 @@ export default function MelaTrackerApp() {
       id: generateId("ent"),
       createdAt: new Date().toISOString(),
     };
+    const catMeta = getCategoryMeta(
+      state.settings.categories,
+      entryData.category
+    );
     updateState((prev) => ({
       ...prev,
       entries: [newEntry, ...prev.entries],
     }));
     notify(
       entryData.kind === "posted"
-        ? `Saved +${entryData.count} ${CATEGORY_META[entryData.category].label} Posted (${entryData.memberName})`
-        : `Saved +${entryData.count} ${CATEGORY_META[entryData.category].label} Created (${entryData.memberName})`
+        ? `Saved +${entryData.count} ${catMeta.label} Posted (${entryData.memberName})`
+        : `Saved +${entryData.count} ${catMeta.label} Created (${entryData.memberName})`
     );
   };
 
@@ -141,20 +218,62 @@ export default function MelaTrackerApp() {
     category: WorkCategory
   ) => {
     if (!currentUser) return;
+    const catMeta = getCategoryMeta(state.settings.categories, category);
+    const defaultClient = state.clients[0];
     handleAddEntry({
       kind,
       category,
+      clientId: defaultClient?.id,
+      clientName: defaultClient?.name,
       count: 1,
       title:
         kind === "posted"
-          ? `1 ${CATEGORY_META[category].label} Posted`
-          : `1 ${CATEGORY_META[category].label} Created`,
+          ? `1 ${catMeta.label} Posted`
+          : `1 ${catMeta.label} Created`,
       platform: kind === "posted" ? "Instagram" : undefined,
+      approvalStatus:
+        kind === "created"
+          ? currentUser.role === "admin"
+            ? "approved"
+            : "pending"
+          : undefined,
       date: selectedDate,
       memberId: currentUser.id,
       memberName: currentUser.name,
       memberRole: currentUser.role,
     });
+  };
+
+  const handleUpdateApproval = (entryId: string, status: ApprovalStatus) => {
+    updateState((prev) => ({
+      ...prev,
+      entries: prev.entries.map((e) =>
+        e.id === entryId ? { ...e, approvalStatus: status } : e
+      ),
+    }));
+    notify(
+      status === "approved"
+        ? "Entry approved for posting!"
+        : "Marked for revision."
+    );
+  };
+
+  const handleToggleLeave = (memberId: string, date: string) => {
+    updateState((prev) => {
+      const existing = prev.leaveDates[date] || [];
+      const isCurrentlyOnLeave = existing.includes(memberId);
+      const nextList = isCurrentlyOnLeave
+        ? existing.filter((id) => id !== memberId)
+        : [...existing, memberId];
+      return {
+        ...prev,
+        leaveDates: {
+          ...prev.leaveDates,
+          [date]: nextList,
+        },
+      };
+    });
+    notify("Attendance updated.");
   };
 
   const handleDeleteEntry = (id: string) => {
@@ -171,6 +290,82 @@ export default function MelaTrackerApp() {
       settings: nextSettings,
     }));
     notify("Targets and settings saved!");
+  };
+
+  const handleSaveCloudSyncUrl = async (url: string) => {
+    if (!url) {
+      updateState((prev) => ({
+        ...prev,
+        settings: { ...prev.settings, cloudSyncUrl: "" },
+      }));
+      setSyncStatus("local");
+      notify("Switched to Local Mode.");
+      return;
+    }
+
+    setSyncStatus("syncing");
+    const nextState: TrackerState = {
+      ...state,
+      settings: { ...state.settings, cloudSyncUrl: url },
+      updatedAt: new Date().toISOString(),
+    };
+    const remote = await pullStateFromCloud(url);
+    if (remote) {
+      const merged: TrackerState = {
+        ...remote,
+        settings: { ...remote.settings, cloudSyncUrl: url },
+      };
+      setState(merged);
+      saveTrackerState(merged);
+      setSyncStatus("connected");
+      notify("Connected to live Cloud Sync!");
+    } else {
+      const pushed = await pushStateToCloud(url, nextState);
+      if (pushed) {
+        setState(nextState);
+        saveTrackerState(nextState);
+        setSyncStatus("connected");
+        notify("Cloud Sync connected & data uploaded!");
+      } else {
+        setSyncStatus("error");
+        notify("Could not connect. Check Firebase URL & public/test rules.");
+      }
+    }
+  };
+
+  const handleManualPullCloud = async () => {
+    if (!state.settings.cloudSyncUrl) return;
+    setSyncStatus("syncing");
+    const remote = await pullStateFromCloud(state.settings.cloudSyncUrl);
+    if (remote) {
+      setState(remote);
+      saveTrackerState(remote);
+      setSyncStatus("connected");
+      notify("Synced latest data from cloud!");
+    } else {
+      setSyncStatus("error");
+      notify("Cloud refresh failed.");
+    }
+  };
+
+  const handleAddClient = (clientData: Omit<ClientItem, "id">) => {
+    const newClient: ClientItem = {
+      ...clientData,
+      id: generateId("cli"),
+    };
+    updateState((prev) => ({
+      ...prev,
+      clients: [...prev.clients, newClient],
+    }));
+    notify(`Client "${newClient.name}" added!`);
+  };
+
+  const handleDeleteClient = (id: string) => {
+    updateState((prev) => ({
+      ...prev,
+      clients: prev.clients.filter((c) => c.id !== id),
+    }));
+    notify("Client removed.");
   };
 
   const handleAddMember = (memberData: Omit<TeamMember, "id" | "createdAt">) => {
@@ -216,8 +411,7 @@ export default function MelaTrackerApp() {
   };
 
   const handleImportState = (next: TrackerState) => {
-    setState(next);
-    saveTrackerState(next);
+    updateState(() => next);
     notify("Backup data restored!");
   };
 
@@ -225,7 +419,7 @@ export default function MelaTrackerApp() {
     if (
       typeof window !== "undefined" &&
       !window.confirm(
-        "Clear all work entries? Your team members and targets will be kept."
+        "Clear all work entries? Your team, clients, and targets will be kept."
       )
     ) {
       return;
@@ -242,8 +436,7 @@ export default function MelaTrackerApp() {
       return;
     }
     const fresh = createInitialState();
-    setState(fresh);
-    saveTrackerState(fresh);
+    updateState(() => fresh);
     notify("Default demo data restored.");
   };
 
@@ -275,10 +468,10 @@ export default function MelaTrackerApp() {
   const roleMeta = ROLE_META[currentUser.role];
 
   const todayEntries = state.entries.filter((e) => e.date === selectedDate);
-  const todayTarget =
-    state.settings.targets.video.daily +
-    state.settings.targets.graphic.daily +
-    state.settings.targets.reel.daily;
+  const todayTarget = state.settings.categories.reduce(
+    (sum, c) => sum + c.daily,
+    0
+  );
   const todayCreated = todayEntries
     .filter((e) => e.kind === "created")
     .reduce((s, e) => s + e.count, 0);
@@ -289,6 +482,7 @@ export default function MelaTrackerApp() {
       : 0;
 
   const activeTeam = state.team.filter((m) => m.active);
+  const todayLeaveList = state.leaveDates[selectedDate] || [];
 
   const navItems: {
     id: ActiveTab;
@@ -306,6 +500,12 @@ export default function MelaTrackerApp() {
       label: currentUser.role === "posting" ? "Log Posted" : "Quick Log",
       icon: <Plus size={18} />,
       badge: todayEntries.length > 0 ? todayEntries.length : undefined,
+    },
+    {
+      id: "clients",
+      label: "Clients",
+      icon: <Briefcase size={18} />,
+      badge: state.clients.length,
     },
     ...(canManageTeam
       ? [
@@ -328,7 +528,7 @@ export default function MelaTrackerApp() {
       : []),
     {
       id: "reports",
-      label: "Reports",
+      label: "Reports & Sync",
       icon: <FileBarChart2 size={18} />,
     },
   ];
@@ -410,7 +610,30 @@ export default function MelaTrackerApp() {
           </div>
 
           <div className="rail-footer">
-            <div className="rail-section-label">Signed In As</div>
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                padding: "4px 8px",
+                fontSize: "0.72rem",
+                fontWeight: 700,
+                color:
+                  syncStatus === "connected"
+                    ? "var(--posting)"
+                    : "var(--text-muted)",
+              }}
+            >
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                <Cloud size={13} />
+                {syncStatus === "connected"
+                  ? "Cloud Sync Live"
+                  : syncStatus === "syncing"
+                  ? "Syncing..."
+                  : "Local Storage"}
+              </span>
+            </div>
+
             <div
               style={{
                 display: "flex",
@@ -476,11 +699,13 @@ export default function MelaTrackerApp() {
                   ? "Dashboard"
                   : activeTab === "add"
                   ? "Quick Log"
+                  : activeTab === "clients"
+                  ? "Clients"
                   : activeTab === "team"
                   ? "Team & IDs"
                   : activeTab === "targets"
                   ? "Targets"
-                  : "Reports"}
+                  : "Reports & Sync"}
               </h1>
               <p className="greeting-sub">
                 Hello {firstName}, welcome back!
@@ -493,7 +718,7 @@ export default function MelaTrackerApp() {
                   <Search size={15} color="var(--text-muted)" />
                   <input
                     type="search"
-                    placeholder="Search team, video, reel..."
+                    placeholder="Search client, team, video..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     aria-label="Search dashboard"
@@ -516,8 +741,10 @@ export default function MelaTrackerApp() {
           {activeTab === "overview" && (
             <OverviewBoard
               settings={state.settings}
+              clients={state.clients}
               team={state.team}
               entries={state.entries}
+              leaveDates={state.leaveDates}
               selectedDate={selectedDate}
               searchQuery={searchQuery}
               currentUser={currentUser}
@@ -525,6 +752,8 @@ export default function MelaTrackerApp() {
               onGoToAddWork={() => setActiveTab("add")}
               onGoToTeam={() => setActiveTab("team")}
               onOpenMemberLog={(member) => setActiveMemberModalId(member.id)}
+              onToggleLeave={handleToggleLeave}
+              onUpdateApproval={handleUpdateApproval}
               onQuickAdd={handleQuickAdd}
               onDeleteEntry={handleDeleteEntry}
             />
@@ -534,10 +763,22 @@ export default function MelaTrackerApp() {
             <WorkEntryPanel
               currentUser={currentUser}
               settings={state.settings}
+              clients={state.clients}
               entries={state.entries}
               selectedDate={selectedDate}
               onAddEntry={handleAddEntry}
               onDeleteEntry={handleDeleteEntry}
+            />
+          )}
+
+          {activeTab === "clients" && (
+            <ClientsPanel
+              clients={state.clients}
+              entries={state.entries}
+              selectedDate={selectedDate}
+              isAdmin={isAdmin}
+              onAddClient={handleAddClient}
+              onDeleteClient={handleDeleteClient}
             />
           )}
 
@@ -567,6 +808,9 @@ export default function MelaTrackerApp() {
             <ReportsPanel
               state={state}
               currentUser={currentUser}
+              syncStatus={syncStatus}
+              onSaveCloudSyncUrl={handleSaveCloudSyncUrl}
+              onManualPullCloud={handleManualPullCloud}
               onImportState={handleImportState}
               onClearEntries={handleClearEntries}
               onResetDemo={handleResetDemo}
@@ -592,7 +836,7 @@ export default function MelaTrackerApp() {
                   type="button"
                   className="icon-circle-btn"
                   onClick={() => setActiveTab("reports")}
-                  title="Reports"
+                  title="Reports & Sync"
                 >
                   <Bell size={17} />
                 </button>
@@ -627,17 +871,21 @@ export default function MelaTrackerApp() {
                   .filter((m) => m.role !== "admin")
                   .slice(0, 7)
                   .map((m, idx) => {
+                    const isOnLeave = todayLeaveList.includes(m.id);
                     const done = todayEntries
                       .filter((e) => e.memberId === m.id)
                       .reduce((s, e) => s + e.count, 0);
                     const assigned = m.dailyTarget ?? 0;
-                    const left = Math.max(0, assigned - done);
+                    const left = isOnLeave ? 0 : Math.max(0, assigned - done);
                     const mRole = ROLE_META[m.role];
                     return (
                       <div
                         key={m.id}
                         className="team-mini-row"
-                        style={{ cursor: isAdmin ? "pointer" : "default" }}
+                        style={{
+                          cursor: isAdmin ? "pointer" : "default",
+                          opacity: isOnLeave ? 0.65 : 1,
+                        }}
                         onClick={() => {
                           if (isAdmin) setActiveMemberModalId(m.id);
                         }}
@@ -671,7 +919,9 @@ export default function MelaTrackerApp() {
                               className="form-hint"
                               style={{ fontSize: "0.72rem" }}
                             >
-                              {mRole.shortLabel} · {done}/{assigned} done
+                              {isOnLeave
+                                ? "On Leave"
+                                : `${mRole.shortLabel} · ${done}/${assigned} done`}
                             </div>
                           </div>
                         </div>
@@ -680,11 +930,19 @@ export default function MelaTrackerApp() {
                           style={{
                             fontWeight: 800,
                             fontSize: "0.74rem",
-                            color: left > 0 ? "var(--pink)" : "var(--posting)",
+                            color: isOnLeave
+                              ? "#2563EB"
+                              : left > 0
+                              ? "var(--pink)"
+                              : "var(--posting)",
                             whiteSpace: "nowrap",
                           }}
                         >
-                          {left > 0 ? `${left} left` : "Done"}
+                          {isOnLeave
+                            ? "Leave"
+                            : left > 0
+                            ? `${left} left`
+                            : "Done"}
                         </span>
                       </div>
                     );
@@ -708,7 +966,6 @@ export default function MelaTrackerApp() {
             </div>
           </div>
 
-          {/* Bottom Glass Goal Card */}
           <div className="promo-glass-card">
             <div className="promo-blob-1" />
             <div className="promo-blob-2" />
@@ -753,6 +1010,8 @@ export default function MelaTrackerApp() {
       {isAdmin && activeModalMember && (
         <MemberLogModal
           member={activeModalMember}
+          categories={state.settings.categories}
+          clients={state.clients}
           entries={state.entries}
           selectedDate={selectedDate}
           onClose={() => setActiveMemberModalId(null)}
@@ -772,16 +1031,14 @@ export default function MelaTrackerApp() {
           <span>Home</span>
         </button>
 
-        {canManageTeam && (
-          <button
-            type="button"
-            className={`mobile-nav-btn ${activeTab === "team" ? "active" : ""}`}
-            onClick={() => setActiveTab("team")}
-          >
-            <Users size={20} />
-            <span>Team</span>
-          </button>
-        )}
+        <button
+          type="button"
+          className={`mobile-nav-btn ${activeTab === "clients" ? "active" : ""}`}
+          onClick={() => setActiveTab("clients")}
+        >
+          <Briefcase size={20} />
+          <span>Clients</span>
+        </button>
 
         <button
           type="button"
@@ -792,14 +1049,23 @@ export default function MelaTrackerApp() {
           <Plus size={24} />
         </button>
 
-        {isAdmin && (
+        {canManageTeam ? (
           <button
             type="button"
-            className={`mobile-nav-btn ${activeTab === "targets" ? "active" : ""}`}
-            onClick={() => setActiveTab("targets")}
+            className={`mobile-nav-btn ${activeTab === "team" ? "active" : ""}`}
+            onClick={() => setActiveTab("team")}
           >
-            <Target size={20} />
-            <span>Targets</span>
+            <Users size={20} />
+            <span>Team</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            className={`mobile-nav-btn ${activeTab === "reports" ? "active" : ""}`}
+            onClick={() => setActiveTab("reports")}
+          >
+            <FileBarChart2 size={20} />
+            <span>Reports</span>
           </button>
         )}
 
@@ -809,7 +1075,7 @@ export default function MelaTrackerApp() {
           onClick={() => setActiveTab("reports")}
         >
           <FileBarChart2 size={20} />
-          <span>Reports</span>
+          <span>Sync</span>
         </button>
       </nav>
 

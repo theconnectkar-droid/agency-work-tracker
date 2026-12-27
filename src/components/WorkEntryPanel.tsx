@@ -7,6 +7,7 @@ import {
   Video,
   Image as ImageIcon,
   Clapperboard,
+  Layers,
   Trash2,
   ChevronDown,
   ChevronUp,
@@ -14,9 +15,10 @@ import {
   AlertOctagon,
   AlertTriangle,
   CheckCircle2,
+  Briefcase,
 } from "lucide-react";
 import {
-  CATEGORY_META,
+  ClientItem,
   MelaSettings,
   PLATFORMS,
   Platform,
@@ -24,31 +26,35 @@ import {
   TeamMember,
   WorkCategory,
   WorkEntry,
+  getCategoryMeta,
 } from "@/types/tracker";
 import { formatReadableDate, getDeadlineStatus } from "@/lib/storage";
 
 interface WorkEntryPanelProps {
   currentUser: TeamMember;
   settings: MelaSettings;
+  clients: ClientItem[];
   entries: WorkEntry[];
   selectedDate: string;
   onAddEntry: (entry: Omit<WorkEntry, "id" | "createdAt">) => void;
   onDeleteEntry: (id: string) => void;
 }
 
-const CATEGORIES: WorkCategory[] = ["video", "graphic", "reel"];
 const QUICK_COUNTS = [1, 2, 5, 10];
 
 export default function WorkEntryPanel({
   currentUser,
   settings,
+  clients,
   entries,
   selectedDate,
   onAddEntry,
   onDeleteEntry,
 }: WorkEntryPanelProps) {
+  const categories = settings.categories;
   const isAdmin = currentUser.role === "admin";
   const isPosting = currentUser.role === "posting";
+  const isFlexibleCreator = currentUser.role === "creator";
   const lockedCategory: WorkCategory | null =
     currentUser.role === "video" ||
     currentUser.role === "graphic" ||
@@ -60,8 +66,9 @@ export default function WorkEntryPanel({
     isPosting ? "posted" : "created"
   );
   const [category, setCategory] = useState<WorkCategory>(
-    lockedCategory ?? "video"
+    lockedCategory ?? categories[0]?.id ?? "video"
   );
+  const [clientId, setClientId] = useState<string>(clients[0]?.id ?? "");
   const [customCount, setCustomCount] = useState<number>(1);
   const [platform, setPlatform] = useState<Platform>("Instagram");
   const [showDetails, setShowDetails] = useState(false);
@@ -76,17 +83,19 @@ export default function WorkEntryPanel({
     : "created";
 
   const effectiveCategory: WorkCategory =
-    effectiveKind === "created" && lockedCategory ? lockedCategory : category;
+    effectiveKind === "created" && lockedCategory && !isFlexibleCreator
+      ? lockedCategory
+      : category;
 
   const dayEntries = entries.filter((e) => e.date === selectedDate);
-  const getDayStats = (cat: WorkCategory) => {
+  const getDayStats = (catId: WorkCategory) => {
     const created = dayEntries
-      .filter((e) => e.category === cat && e.kind === "created")
+      .filter((e) => e.category === catId && e.kind === "created")
       .reduce((s, e) => s + e.count, 0);
     const posted = dayEntries
-      .filter((e) => e.category === cat && e.kind === "posted")
+      .filter((e) => e.category === catId && e.kind === "posted")
       .reduce((s, e) => s + e.count, 0);
-    const target = settings.targets[cat].daily;
+    const target = getCategoryMeta(categories, catId).daily;
     return {
       created,
       posted,
@@ -99,17 +108,21 @@ export default function WorkEntryPanel({
     .filter((e) => (isAdmin ? true : e.memberId === currentUser.id))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
+  const selectedClient = clients.find((c) => c.id === clientId);
+
   const submitEntry = (qty: number) => {
     const safeCount = Math.max(1, Math.floor(Number(qty) || 1));
-    const catLabel = CATEGORY_META[effectiveCategory].label;
+    const catMeta = getCategoryMeta(categories, effectiveCategory);
     const defaultTitle =
       effectiveKind === "posted"
-        ? `${safeCount} ${catLabel} Posted (${platform})`
-        : `${safeCount} ${catLabel} Created`;
+        ? `${safeCount} ${catMeta.label} Posted (${platform})`
+        : `${safeCount} ${catMeta.label} Created`;
 
     onAddEntry({
       kind: effectiveKind,
       category: effectiveCategory,
+      clientId: selectedClient?.id,
+      clientName: selectedClient?.name,
       count: safeCount,
       title: title.trim() || defaultTitle,
       notes: notes.trim() || undefined,
@@ -118,6 +131,7 @@ export default function WorkEntryPanel({
         effectiveKind === "posted" && postLink.trim()
           ? postLink.trim()
           : undefined,
+      approvalStatus: effectiveKind === "created" ? "pending" : undefined,
       date: selectedDate,
       memberId: currentUser.id,
       memberName: currentUser.name,
@@ -130,7 +144,7 @@ export default function WorkEntryPanel({
     setCustomCount(1);
   };
 
-  const activeCatMeta = CATEGORY_META[effectiveCategory];
+  const activeCatMeta = getCategoryMeta(categories, effectiveCategory);
   const activeStats = getDayStats(effectiveCategory);
   const roleMeta = ROLE_META[currentUser.role];
   const deadlineInfo = getDeadlineStatus(selectedDate, settings.dailyDeadline);
@@ -142,11 +156,9 @@ export default function WorkEntryPanel({
     currentUser.dailyTarget && currentUser.dailyTarget > 0
       ? currentUser.dailyTarget
       : isPosting
-      ? settings.targets.video.daily +
-        settings.targets.graphic.daily +
-        settings.targets.reel.daily
+      ? categories.reduce((s, c) => s + c.daily, 0)
       : lockedCategory
-      ? settings.targets[lockedCategory].daily
+      ? getCategoryMeta(categories, lockedCategory).daily
       : 0;
   const myRemaining = Math.max(0, myAssigned - myDoneToday);
 
@@ -199,11 +211,11 @@ export default function WorkEntryPanel({
             {effectiveKind === "posted"
               ? "Published Today (1-Tap Entry)"
               : lockedCategory
-              ? `${CATEGORY_META[lockedCategory].label} Created (1-Tap Entry)`
+              ? `${activeCatMeta.label} Created (1-Tap Entry)`
               : "Quick Work & Posting Entry"}
           </h1>
           <p className="section-sub">
-            Tap any number to save immediately for{" "}
+            Select a client and tap any number to save immediately for{" "}
             {formatReadableDate(selectedDate)}.
           </p>
         </div>
@@ -221,7 +233,6 @@ export default function WorkEntryPanel({
         </span>
       </div>
 
-      {/* Main 1-Tap Entry Card */}
       <div className="grid-2" style={{ alignItems: "start" }}>
         <div className="card stack-md">
           {isAdmin && (
@@ -247,35 +258,58 @@ export default function WorkEntryPanel({
             </div>
           )}
 
-          {(!lockedCategory || effectiveKind === "posted") && (
+          {/* Client Quick Chips */}
+          {clients.length > 0 && (
             <div className="form-group">
-              <label className="form-label">
-                1. Select Category (Video / Graphic / Reel)
+              <label
+                className="form-label"
+                style={{ display: "flex", alignItems: "center", gap: 6 }}
+              >
+                <Briefcase size={14} color="var(--accent)" /> Select Client /
+                Brand
               </label>
+              <div className="chip-row">
+                {clients.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    className={`chip-btn ${clientId === c.id ? "active" : ""}`}
+                    onClick={() => setClientId(c.id)}
+                  >
+                    {c.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Category Picker (Dynamic Categories!) */}
+          {(!lockedCategory || effectiveKind === "posted" || isFlexibleCreator) && (
+            <div className="form-group">
+              <label className="form-label">Select Category</label>
               <div
                 style={{
                   display: "grid",
-                  gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(105px, 1fr))",
                   gap: 8,
                 }}
               >
-                {CATEGORIES.map((cat) => {
-                  const meta = CATEGORY_META[cat];
-                  const st = getDayStats(cat);
-                  const active = effectiveCategory === cat;
+                {categories.map((cat) => {
+                  const st = getDayStats(cat.id);
+                  const active = effectiveCategory === cat.id;
                   return (
                     <button
-                      key={cat}
+                      key={cat.id}
                       type="button"
-                      onClick={() => setCategory(cat)}
+                      onClick={() => setCategory(cat.id)}
                       className="btn"
                       style={{
                         flexDirection: "column",
                         gap: 4,
-                        padding: "12px 8px",
-                        background: active ? meta.bg : "var(--bg)",
-                        color: active ? meta.color : "var(--text)",
-                        borderColor: active ? meta.color : "var(--border)",
+                        padding: "11px 8px",
+                        background: active ? cat.bg : "rgba(255,255,255,0.65)",
+                        color: active ? cat.color : "var(--text)",
+                        borderColor: active ? cat.color : "var(--border)",
                       }}
                     >
                       <span
@@ -285,14 +319,16 @@ export default function WorkEntryPanel({
                           gap: 5,
                         }}
                       >
-                        {cat === "video" ? (
+                        {cat.id === "video" ? (
                           <Video size={15} />
-                        ) : cat === "graphic" ? (
+                        ) : cat.id === "graphic" ? (
                           <ImageIcon size={15} />
-                        ) : (
+                        ) : cat.id === "reel" ? (
                           <Clapperboard size={15} />
+                        ) : (
+                          <Layers size={15} />
                         )}
-                        {meta.label}
+                        {cat.label}
                       </span>
                       <span
                         className="mono"
@@ -312,7 +348,7 @@ export default function WorkEntryPanel({
             </div>
           )}
 
-          {/* Live Status Banner for Active Category */}
+          {/* Live Status Banner */}
           <div
             style={{
               display: "grid",
@@ -362,10 +398,9 @@ export default function WorkEntryPanel({
             </div>
           </div>
 
-          {/* Platform Quick Chips (only for Posting) */}
           {effectiveKind === "posted" && (
             <div className="form-group">
-              <label className="form-label">2. Select Platform</label>
+              <label className="form-label">Select Platform</label>
               <div className="chip-row">
                 {PLATFORMS.map((p) => (
                   <button
@@ -477,7 +512,6 @@ export default function WorkEntryPanel({
             </button>
           </div>
 
-          {/* Collapsible Optional Note / Title / Link */}
           <div>
             <button
               type="button"
@@ -499,7 +533,7 @@ export default function WorkEntryPanel({
                 <input
                   type="text"
                   className="input"
-                  placeholder="Title (e.g. Main Gate Promo Reel / Food Zone Video)"
+                  placeholder="Title (e.g. Client Promo Reel / Offer Banner)"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                 />
@@ -524,7 +558,7 @@ export default function WorkEntryPanel({
           </div>
         </div>
 
-        {/* Today's Entries (with 1-tap Undo/Delete) */}
+        {/* Today's Entries */}
         <div className="card">
           <div style={{ marginBottom: 14 }}>
             <h2 style={{ fontSize: "1.05rem", fontWeight: 800 }}>
@@ -544,7 +578,7 @@ export default function WorkEntryPanel({
           ) : (
             <div className="feed-list">
               {myDayEntries.map((entry) => {
-                const catMeta = CATEGORY_META[entry.category];
+                const catMeta = getCategoryMeta(categories, entry.category);
                 const isPost = entry.kind === "posted";
                 return (
                   <div key={entry.id} className="feed-item">
@@ -572,6 +606,7 @@ export default function WorkEntryPanel({
                           >
                             {isPost ? "POSTED" : "CREATED"} · {catMeta.label}
                           </span>
+                          {entry.clientName && <span>{entry.clientName}</span>}
                           <span>{entry.memberName}</span>
                           {entry.platform && <span>· {entry.platform}</span>}
                         </div>

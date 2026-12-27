@@ -1,6 +1,8 @@
-export type WorkCategory = "video" | "graphic" | "reel";
+export type WorkCategory = string; // e.g. "video", "graphic", "reel", or custom category IDs
 
-export type UserRole = "admin" | "video" | "graphic" | "reel" | "posting";
+export type UserRole = "admin" | "video" | "graphic" | "reel" | "posting" | "creator";
+
+export type ApprovalStatus = "pending" | "approved" | "revision";
 
 export type Platform =
   | "Instagram"
@@ -8,6 +10,27 @@ export type Platform =
   | "Facebook"
   | "WhatsApp Status"
   | "X / Other";
+
+export interface WorkCategoryConfig {
+  id: string;
+  label: string;
+  subtitle: string;
+  color: string;
+  bg: string;
+  border: string;
+  daily: number;
+  weekly: number;
+  monthly: number;
+  total: number;
+}
+
+export interface ClientItem {
+  id: string;
+  name: string;
+  monthlyTarget: number;
+  color: string;
+  active: boolean;
+}
 
 export interface TeamMember {
   id: string;
@@ -30,9 +53,7 @@ export interface CategoryTarget {
 }
 
 export interface WorkTargets {
-  video: CategoryTarget;
-  graphic: CategoryTarget;
-  reel: CategoryTarget;
+  [categoryId: string]: CategoryTarget;
 }
 
 export interface MelaSettings {
@@ -41,6 +62,8 @@ export interface MelaSettings {
   startDate: string;
   endDate: string;
   dailyDeadline?: string; // HH:MM (24h), e.g. "20:00"
+  cloudSyncUrl?: string; // Optional Firebase Realtime Database URL for live multi-device sync
+  categories: WorkCategoryConfig[];
   targets: WorkTargets;
 }
 
@@ -48,11 +71,15 @@ export interface WorkEntry {
   id: string;
   kind: "created" | "posted";
   category: WorkCategory;
+  clientId?: string;
+  clientName?: string;
   count: number;
   title: string;
   notes?: string;
   platform?: Platform;
   postLink?: string;
+  approvalStatus?: ApprovalStatus;
+  reviewNote?: string;
   date: string; // YYYY-MM-DD
   memberId: string;
   memberName: string;
@@ -62,42 +89,111 @@ export interface WorkEntry {
 
 export interface TrackerState {
   settings: MelaSettings;
+  clients: ClientItem[];
   team: TeamMember[];
   entries: WorkEntry[];
+  /** Map of YYYY-MM-DD -> list of memberIds marked On Leave that day */
+  leaveDates: Record<string, string[]>;
+  updatedAt?: string;
 }
 
-export const CATEGORY_META: Record<
-  WorkCategory,
+export const DEFAULT_CATEGORIES: WorkCategoryConfig[] = [
   {
-    label: string;
-    subtitle: string;
-    color: string;
-    bg: string;
-    border: string;
-  }
-> = {
-  video: {
+    id: "video",
     label: "Video",
     subtitle: "Video Production",
-    color: "#2563EB",
-    bg: "#EFF6FF",
-    border: "#BFDBFE",
+    color: "#6C2BD9",
+    bg: "rgba(108, 43, 217, 0.12)",
+    border: "rgba(108, 43, 217, 0.28)",
+    daily: 5,
+    weekly: 30,
+    monthly: 120,
+    total: 360,
   },
-  graphic: {
+  {
+    id: "graphic",
     label: "Graphic",
     subtitle: "Graphics & Posters",
     color: "#D97706",
-    bg: "#FFFBEB",
-    border: "#FDE68A",
+    bg: "rgba(245, 158, 11, 0.15)",
+    border: "rgba(245, 158, 11, 0.34)",
+    daily: 12,
+    weekly: 72,
+    monthly: 280,
+    total: 840,
   },
-  reel: {
+  {
+    id: "reel",
     label: "Reel",
     subtitle: "Reels & Shorts",
-    color: "#E11D48",
-    bg: "#FFF1F2",
-    border: "#FECDD3",
+    color: "#FF4D82",
+    bg: "rgba(255, 77, 130, 0.14)",
+    border: "rgba(255, 77, 130, 0.34)",
+    daily: 8,
+    weekly: 48,
+    monthly: 190,
+    total: 570,
   },
-};
+];
+
+export const CATEGORY_COLOR_PRESETS = [
+  {
+    name: "Violet",
+    color: "#6C2BD9",
+    bg: "rgba(108, 43, 217, 0.12)",
+    border: "rgba(108, 43, 217, 0.28)",
+  },
+  {
+    name: "Rose",
+    color: "#FF4D82",
+    bg: "rgba(255, 77, 130, 0.14)",
+    border: "rgba(255, 77, 130, 0.34)",
+  },
+  {
+    name: "Amber",
+    color: "#D97706",
+    bg: "rgba(245, 158, 11, 0.15)",
+    border: "rgba(245, 158, 11, 0.34)",
+  },
+  {
+    name: "Blue",
+    color: "#2563EB",
+    bg: "rgba(37, 99, 235, 0.12)",
+    border: "rgba(37, 99, 235, 0.28)",
+  },
+  {
+    name: "Emerald",
+    color: "#059669",
+    bg: "rgba(16, 185, 129, 0.15)",
+    border: "rgba(16, 185, 129, 0.34)",
+  },
+  {
+    name: "Teal",
+    color: "#0D9488",
+    bg: "rgba(13, 148, 136, 0.14)",
+    border: "rgba(13, 148, 136, 0.3)",
+  },
+];
+
+export function getCategoryMeta(
+  categories: WorkCategoryConfig[],
+  categoryId: string
+): WorkCategoryConfig {
+  const found = categories.find((c) => c.id === categoryId);
+  if (found) return found;
+  return {
+    id: categoryId,
+    label: categoryId.charAt(0).toUpperCase() + categoryId.slice(1),
+    subtitle: "Custom Category",
+    color: "#6C2BD9",
+    bg: "rgba(108, 43, 217, 0.12)",
+    border: "rgba(108, 43, 217, 0.28)",
+    daily: 5,
+    weekly: 30,
+    monthly: 120,
+    total: 360,
+  };
+}
 
 export const ROLE_META: Record<
   UserRole,
@@ -112,37 +208,45 @@ export const ROLE_META: Record<
   admin: {
     label: "Admin",
     shortLabel: "Admin",
-    description: "Sets targets, creates team IDs & passwords, and manages all entries",
-    color: "#C84B31",
-    bg: "#FDF2F0",
+    description:
+      "Full control: targets, clients, custom categories, team IDs, approvals & leave",
+    color: "#6C2BD9",
+    bg: "rgba(108, 43, 217, 0.12)",
   },
   video: {
     label: "Video Team",
     shortLabel: "Video",
     description: "Logs completed video count and production updates",
     color: "#2563EB",
-    bg: "#EFF6FF",
+    bg: "rgba(37, 99, 235, 0.12)",
   },
   graphic: {
     label: "Graphic Team",
     shortLabel: "Graphic",
     description: "Logs completed graphics and creative posts",
     color: "#D97706",
-    bg: "#FFFBEB",
+    bg: "rgba(245, 158, 11, 0.15)",
   },
   reel: {
     label: "Reel Team",
     shortLabel: "Reel",
     description: "Logs completed reels and short-form videos",
-    color: "#E11D48",
-    bg: "#FFF1F2",
+    color: "#FF4D82",
+    bg: "rgba(255, 77, 130, 0.14)",
+  },
+  creator: {
+    label: "Content Creator",
+    shortLabel: "Creator",
+    description: "Can log created work across any agency category",
+    color: "#0D9488",
+    bg: "rgba(13, 148, 136, 0.14)",
   },
   posting: {
     label: "Posting Team",
     shortLabel: "Posting",
-    description: "Logs how many Videos, Graphics, and Reels were published today",
+    description: "Logs published posts across all categories and platforms",
     color: "#059669",
-    bg: "#ECFDF5",
+    bg: "rgba(16, 185, 129, 0.15)",
   },
 };
 
