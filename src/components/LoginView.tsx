@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useState } from "react";
-import { Sparkles, Eye, EyeOff, LogIn, AlertCircle, Users } from "lucide-react";
-import { ROLE_META, TeamMember } from "@/types/tracker";
+import { Sparkles, Eye, EyeOff, LogIn, AlertCircle } from "lucide-react";
+import { TeamMember } from "@/types/tracker";
 
 interface LoginViewProps {
   melaName: string;
@@ -38,14 +38,6 @@ export default function LoginView({ melaName, team, onLogin }: LoginViewProps) {
     onLogin(matched);
   };
 
-  const handleQuickFill = (member: TeamMember) => {
-    setLoginId(member.loginId);
-    setPassword(member.password);
-    setError("");
-  };
-
-  const activeMembers = team.filter((m) => m.active);
-
   return (
     <div className="login-shell">
       <div className="login-card">
@@ -61,8 +53,7 @@ export default function LoginView({ melaName, team, onLogin }: LoginViewProps) {
 
         <h1 className="login-heading">Team Sign In</h1>
         <p className="login-sub">
-          Enter your Login ID and Password to log Video, Graphic, Reel, or
-          Posting updates.
+          Enter your assigned Login ID and Password to continue.
         </p>
 
         <form onSubmit={handleSubmit} className="stack-md">
@@ -81,7 +72,7 @@ export default function LoginView({ melaName, team, onLogin }: LoginViewProps) {
               id="login-id"
               type="text"
               className="input"
-              placeholder="e.g. admin, video1, posting1"
+              placeholder="Enter your Login ID"
               value={loginId}
               onChange={(e) => setLoginId(e.target.value)}
               autoComplete="username"
@@ -99,7 +90,7 @@ export default function LoginView({ melaName, team, onLogin }: LoginViewProps) {
                 type={showPassword ? "text" : "password"}
                 className="input"
                 style={{ paddingRight: "42px" }}
-                placeholder="Enter password"
+                placeholder="Enter your password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 autoComplete="current-password"
@@ -137,37 +128,6 @@ export default function LoginView({ melaName, team, onLogin }: LoginViewProps) {
             Sign In
           </button>
         </form>
-
-        <div className="quick-login-box">
-          <div className="quick-login-title">
-            <Users
-              size={13}
-              style={{ display: "inline", verticalAlign: "-2px", marginRight: 5 }}
-            />
-            Quick Fill Accounts (Tap to fill)
-          </div>
-          <div className="quick-login-grid">
-            {activeMembers.slice(0, 6).map((m) => {
-              const roleMeta = ROLE_META[m.role];
-              return (
-                <button
-                  key={m.id}
-                  type="button"
-                  className="quick-chip"
-                  onClick={() => handleQuickFill(m)}
-                >
-                  <span className="quick-chip-name">{m.name}</span>
-                  <span
-                    className="quick-chip-cred"
-                    style={{ color: roleMeta.color }}
-                  >
-                    {m.loginId} / {m.password}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
       </div>
     </div>
   );
