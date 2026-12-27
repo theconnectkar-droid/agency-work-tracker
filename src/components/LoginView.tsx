@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Flame, Eye, EyeOff, LogIn, AlertCircle, Users } from "lucide-react";
+import { Sparkles, Eye, EyeOff, LogIn, AlertCircle, Users } from "lucide-react";
 import { ROLE_META, TeamMember } from "@/types/tracker";
 
 interface LoginViewProps {
@@ -51,7 +51,7 @@ export default function LoginView({ melaName, team, onLogin }: LoginViewProps) {
       <div className="login-card">
         <div className="brand-mark">
           <div className="brand-icon">
-            <Flame size={22} />
+            <Sparkles size={22} />
           </div>
           <div>
             <div className="brand-text-title">{melaName}</div>

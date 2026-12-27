@@ -6,29 +6,25 @@ import {
   Image as ImageIcon,
   Clapperboard,
   Send,
-  Target,
-  CheckCircle2,
-  Clock,
-  Trash2,
-  Plus,
   UserPlus,
+  Trash2,
   ExternalLink,
+  Plus,
 } from "lucide-react";
 import {
   CATEGORY_META,
   MelaSettings,
-  ROLE_META,
   TeamMember,
   WorkCategory,
   WorkEntry,
 } from "@/types/tracker";
-import { formatReadableDate } from "@/lib/storage";
+import { formatReadableDate, getOffsetDateISO } from "@/lib/storage";
 
 interface OverviewBoardProps {
   settings: MelaSettings;
-  team: TeamMember[];
   entries: WorkEntry[];
   selectedDate: string;
+  searchQuery: string;
   currentUser: TeamMember;
   canManageTeam: boolean;
   onGoToAddWork: () => void;
@@ -39,9 +35,15 @@ interface OverviewBoardProps {
 
 const CATEGORIES: WorkCategory[] = ["video", "graphic", "reel"];
 
+const SQUIRCLE_GRADIENTS: Record<WorkCategory, string> = {
+  video: "linear-gradient(135deg, #6c2bd9 0%, #8b5cf6 100%)",
+  graphic: "linear-gradient(135deg, #f59e0b 0%, #fbbf24 100%)",
+  reel: "linear-gradient(135deg, #ff5c8d 0%, #fb7185 100%)",
+};
+
 function CategoryIcon({
   category,
-  size = 20,
+  size = 19,
 }: {
   category: WorkCategory;
   size?: number;
@@ -53,9 +55,9 @@ function CategoryIcon({
 
 export default function OverviewBoard({
   settings,
-  team,
   entries,
   selectedDate,
+  searchQuery,
   currentUser,
   canManageTeam,
   onGoToAddWork,
@@ -65,10 +67,25 @@ export default function OverviewBoard({
 }: OverviewBoardProps) {
   const [scope, setScope] = useState<"daily" | "overall">("daily");
 
-  const scopedEntries =
+  const q = searchQuery.trim().toLowerCase();
+
+  const matchesSearch = (e: WorkEntry) => {
+    if (!q) return true;
+    return (
+      e.title.toLowerCase().includes(q) ||
+      e.memberName.toLowerCase().includes(q) ||
+      e.category.toLowerCase().includes(q) ||
+      e.kind.toLowerCase().includes(q) ||
+      (e.platform?.toLowerCase().includes(q) ?? false) ||
+      (e.notes?.toLowerCase().includes(q) ?? false)
+    );
+  };
+
+  const scopedEntries = (
     scope === "daily"
       ? entries.filter((e) => e.date === selectedDate)
-      : entries;
+      : entries
+  ).filter(matchesSearch);
 
   const getStats = (cat: WorkCategory) => {
     const target =
@@ -81,12 +98,12 @@ export default function OverviewBoard({
     const posted = scopedEntries
       .filter((e) => e.category === cat && e.kind === "posted")
       .reduce((sum, e) => sum + e.count, 0);
-    const readyToPost = Math.max(0, created - posted);
+    const ready = Math.max(0, created - posted);
     const createdPct =
       target > 0 ? Math.min(100, Math.round((created / target) * 100)) : 0;
     const postedPct =
       target > 0 ? Math.min(100, Math.round((posted / target) * 100)) : 0;
-    return { target, created, posted, readyToPost, createdPct, postedPct };
+    return { target, created, posted, ready, createdPct, postedPct };
   };
 
   const totals = CATEGORIES.reduce(
@@ -95,343 +112,384 @@ export default function OverviewBoard({
       acc.target += s.target;
       acc.created += s.created;
       acc.posted += s.posted;
-      acc.readyToPost += s.readyToPost;
+      acc.ready += s.ready;
       return acc;
     },
-    { target: 0, created: 0, posted: 0, readyToPost: 0 }
+    { target: 0, created: 0, posted: 0, ready: 0 }
   );
 
-  const teamStats = team
-    .filter((m) => m.active)
-    .map((member) => {
-      const memberEntries = scopedEntries.filter(
-        (e) => e.memberId === member.id
-      );
-      const totalCreated = memberEntries
-        .filter((e) => e.kind === "created")
-        .reduce((s, e) => s + e.count, 0);
-      const totalPosted = memberEntries
-        .filter((e) => e.kind === "posted")
-        .reduce((s, e) => s + e.count, 0);
-      return { member, totalCreated, totalPosted };
+  // Build 7-day pill bar chart data (ending on today)
+  const last7Days = Array.from({ length: 7 }, (_, i) => {
+    const iso = getOffsetDateISO(i - 6);
+    const dayItems = entries.filter((e) => e.date === iso);
+    const created = dayItems
+      .filter((e) => e.kind === "created")
+      .reduce((s, e) => s + e.count, 0);
+    const posted = dayItems
+      .filter((e) => e.kind === "posted")
+      .reduce((s, e) => s + e.count, 0);
+    const [, m, d] = iso.split("-").map(Number);
+    const dt = new Date(2026, (m || 1) - 1, d || 1);
+    const label = dt.toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
     });
+    return { iso, label, created, posted };
+  });
+
+  const maxBarValue = Math.max(
+    10,
+    ...last7Days.map((d) => Math.max(d.created, d.posted))
+  );
 
   const sortedRecent = [...scopedEntries].sort((a, b) =>
     b.createdAt.localeCompare(a.createdAt)
   );
 
+  const canCreate = (cat: WorkCategory) =>
+    currentUser.role === "admin" || currentUser.role === cat;
+  const canPost =
+    currentUser.role === "admin" || currentUser.role === "posting";
+
   return (
     <div className="stack-lg">
-      {/* Header Row */}
-      <div className="section-header">
-        <div>
-          <h1 className="section-title">
-            {scope === "daily"
-              ? `Today's Overview (${formatReadableDate(selectedDate)})`
-              : `${settings.melaName} — Overall Progress`}
-          </h1>
-          <p className="section-sub">
-            Live summary of Targets, Created work, and Published posts.
-          </p>
-        </div>
+      {/* Instagram-Style Quick Action Story Strip */}
+      <div className="story-strip" aria-label="Quick actions">
+        {CATEGORIES.map((cat) =>
+          canCreate(cat) ? (
+            <button
+              key={`create-${cat}`}
+              type="button"
+              className="story-btn"
+              onClick={() => onQuickAdd("created", cat)}
+            >
+              <div className="story-ring">
+                <div className="story-inner">
+                  <CategoryIcon category={cat} size={18} />
+                  <span style={{ fontSize: "0.7rem", marginTop: 1 }}>+1</span>
+                </div>
+              </div>
+              <span className="story-label">+1 {CATEGORY_META[cat].label}</span>
+            </button>
+          ) : null
+        )}
 
+        {canPost &&
+          CATEGORIES.map((cat) => (
+            <button
+              key={`post-${cat}`}
+              type="button"
+              className="story-btn"
+              onClick={() => onQuickAdd("posted", cat)}
+            >
+              <div className="story-ring posting">
+                <div className="story-inner">
+                  <Send size={16} color="var(--posting)" />
+                  <span
+                    style={{
+                      fontSize: "0.7rem",
+                      marginTop: 1,
+                      color: "var(--posting)",
+                    }}
+                  >
+                    +1
+                  </span>
+                </div>
+              </div>
+              <span className="story-label">
+                Post {CATEGORY_META[cat].label}
+              </span>
+            </button>
+          ))}
+
+        <button type="button" className="story-btn" onClick={onGoToAddWork}>
+          <div className="story-ring">
+            <div className="story-inner">
+              <Plus size={20} color="var(--accent)" />
+            </div>
+          </div>
+          <span className="story-label">Bulk Log</span>
+        </button>
+
+        {canManageTeam && (
+          <button type="button" className="story-btn" onClick={onGoToTeam}>
+            <div className="story-ring">
+              <div className="story-inner">
+                <UserPlus size={18} color="var(--accent)" />
+              </div>
+            </div>
+            <span className="story-label">New ID/Pass</span>
+          </button>
+        )}
+      </div>
+
+      {/* Main Analytics Pill Bar Card (matching reference screenshot) */}
+      <div className="card">
         <div
           style={{
             display: "flex",
             alignItems: "center",
-            gap: 8,
+            justifyContent: "space-between",
+            gap: 12,
             flexWrap: "wrap",
+            marginBottom: 8,
           }}
         >
-          <div className="segmented" role="tablist" aria-label="View scope">
-            <button
-              type="button"
-              className={`segmented-btn ${scope === "daily" ? "active" : ""}`}
-              onClick={() => setScope("daily")}
-            >
-              Daily
-            </button>
-            <button
-              type="button"
-              className={`segmented-btn ${scope === "overall" ? "active" : ""}`}
-              onClick={() => setScope("overall")}
-            >
-              Overall Event
-            </button>
+          <div>
+            <h2 style={{ fontSize: "1.05rem", fontWeight: 800 }}>
+              Content Production vs Published
+            </h2>
+            <p className="form-hint">
+              {scope === "daily"
+                ? `Showing ${formatReadableDate(selectedDate)} summary & 7-day trend`
+                : `Overall ${settings.melaName} totals & 7-day trend`}
+            </p>
           </div>
 
-          {canManageTeam && (
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={onGoToTeam}
-            >
-              <UserPlus size={16} />
-              Create Team ID/Pass
-            </button>
-          )}
-
-          <button
-            type="button"
-            className={
-              currentUser.role === "posting"
-                ? "btn btn-posting"
-                : "btn btn-primary"
-            }
-            onClick={onGoToAddWork}
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 14,
+              flexWrap: "wrap",
+            }}
           >
-            <Plus size={16} />
-            {currentUser.role === "posting" ? "Log Posted" : "Log Work"}
-          </button>
+            <div
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 12,
+                fontSize: "0.78rem",
+                fontWeight: 700,
+              }}
+            >
+              <span
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 5,
+                  color: "var(--accent)",
+                }}
+              >
+                <span
+                  style={{
+                    width: 8,
+                    height: 8,
+                    borderRadius: 99,
+                    background: "var(--accent)",
+                  }}
+                />
+                Created ({totals.created})
+              </span>
+              <span
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 5,
+                  color: "var(--pink)",
+                }}
+              >
+                <span
+                  style={{
+                    width: 8,
+                    height: 8,
+                    borderRadius: 99,
+                    background: "var(--pink)",
+                  }}
+                />
+                Posted ({totals.posted})
+              </span>
+            </div>
+
+            <div className="segmented">
+              <button
+                type="button"
+                className={`segmented-btn ${scope === "daily" ? "active" : ""}`}
+                onClick={() => setScope("daily")}
+              >
+                Daily
+              </button>
+              <button
+                type="button"
+                className={`segmented-btn ${scope === "overall" ? "active" : ""}`}
+                onClick={() => setScope("overall")}
+              >
+                Overall
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* 7-Day Dual Pill Chart */}
+        <div className="pill-chart-grid">
+          {last7Days.map((day) => {
+            const cHeight = Math.max(
+              8,
+              Math.round((day.created / maxBarValue) * 100)
+            );
+            const pHeight = Math.max(
+              8,
+              Math.round((day.posted / maxBarValue) * 100)
+            );
+            return (
+              <div key={day.iso} className="pill-col">
+                <div
+                  className="pill-bars-pair"
+                  title={`${day.label}: ${day.created} Created, ${day.posted} Posted`}
+                >
+                  <div
+                    className="pill-bar created"
+                    style={{ height: `${cHeight}%` }}
+                  />
+                  <div
+                    className="pill-bar posted"
+                    style={{ height: `${pHeight}%` }}
+                  />
+                </div>
+                <span className="pill-col-label">{day.label}</span>
+              </div>
+            );
+          })}
         </div>
       </div>
 
-      {/* Top 4 KPIs */}
+      {/* Compact 4 KPI Summary */}
       <div className="grid-4">
         <div className="kpi-card">
-          <div className="kpi-label">
-            <span>Total Target</span>
-            <Target size={16} color="var(--accent)" />
-          </div>
+          <div className="kpi-label">Target</div>
           <div className="kpi-value">{totals.target}</div>
           <div className="kpi-hint">Video + Graphic + Reel</div>
         </div>
-
         <div className="kpi-card">
-          <div className="kpi-label">
-            <span>Total Created</span>
-            <CheckCircle2 size={16} color="var(--video)" />
-          </div>
-          <div className="kpi-value" style={{ color: "var(--video)" }}>
+          <div className="kpi-label">Created</div>
+          <div className="kpi-value" style={{ color: "var(--accent)" }}>
             {totals.created}
           </div>
           <div className="kpi-hint">
             {totals.target > 0
-              ? `${Math.round((totals.created / totals.target) * 100)}% of target ready`
-              : "Completed by team"}
+              ? `${Math.round((totals.created / totals.target) * 100)}% of target`
+              : "Production done"}
           </div>
         </div>
-
         <div className="kpi-card">
-          <div className="kpi-label">
-            <span>Total Posted</span>
-            <Send size={16} color="var(--posting)" />
-          </div>
-          <div className="kpi-value" style={{ color: "var(--posting)" }}>
+          <div className="kpi-label">Posted Live</div>
+          <div className="kpi-value" style={{ color: "var(--pink)" }}>
             {totals.posted}
           </div>
           <div className="kpi-hint">
             {totals.target > 0
-              ? `${Math.round((totals.posted / totals.target) * 100)}% published live`
-              : "Published live"}
+              ? `${Math.round((totals.posted / totals.target) * 100)}% published`
+              : "Published"}
           </div>
         </div>
-
         <div className="kpi-card">
-          <div className="kpi-label">
-            <span>Ready to Post</span>
-            <Clock size={16} color="var(--graphic)" />
+          <div className="kpi-label">Ready to Post</div>
+          <div className="kpi-value" style={{ color: "var(--posting)" }}>
+            {totals.ready}
           </div>
-          <div className="kpi-value" style={{ color: "var(--graphic)" }}>
-            {totals.readyToPost}
-          </div>
-          <div className="kpi-hint">Created and waiting to be posted</div>
+          <div className="kpi-hint">Waiting for posting</div>
         </div>
       </div>
 
-      {/* 3 Category Cards with 1-Tap Quick Add */}
-      <div className="grid-3">
-        {CATEGORIES.map((cat) => {
-          const meta = CATEGORY_META[cat];
-          const stats = getStats(cat);
-          const canQuickCreate =
-            currentUser.role === "admin" || currentUser.role === cat;
-          const canQuickPost =
-            currentUser.role === "admin" || currentUser.role === "posting";
-
-          return (
-            <div key={cat} className="cat-card">
-              <div className="cat-header">
-                <div className="cat-title-wrap">
-                  <div
-                    className="cat-icon-box"
-                    style={{
-                      background: meta.bg,
-                      color: meta.color,
-                      border: `1px solid ${meta.border}`,
-                    }}
-                  >
-                    <CategoryIcon category={cat} size={20} />
-                  </div>
-                  <div>
-                    <div className="cat-name">{meta.label}</div>
-                    <div className="cat-hindi">{meta.subtitle}</div>
-                  </div>
-                </div>
-                <span className="ready-badge">
-                  Pending: <strong className="mono">{stats.readyToPost}</strong>
-                </span>
-              </div>
-
-              <div className="cat-metrics-row">
-                <div className="cat-metric">
-                  <div className="cat-metric-num">{stats.target}</div>
-                  <div className="cat-metric-lbl">Target</div>
-                </div>
-                <div className="cat-metric">
-                  <div className="cat-metric-num" style={{ color: meta.color }}>
-                    {stats.created}
-                  </div>
-                  <div className="cat-metric-lbl">Created</div>
-                </div>
-                <div className="cat-metric">
-                  <div
-                    className="cat-metric-num"
-                    style={{ color: "var(--posting)" }}
-                  >
-                    {stats.posted}
-                  </div>
-                  <div className="cat-metric-lbl">Posted</div>
-                </div>
-              </div>
-
-              <div className="progress-block">
-                <div className="progress-row">
-                  <span>Created</span>
-                  <span className="mono">{stats.createdPct}%</span>
-                </div>
-                <div className="progress-track">
-                  <div
-                    className="progress-fill"
-                    style={{
-                      width: `${stats.createdPct}%`,
-                      background: meta.color,
-                    }}
-                  />
-                </div>
-              </div>
-
-              <div className="progress-block">
-                <div className="progress-row">
-                  <span>Posted</span>
-                  <span className="mono" style={{ color: "var(--posting)" }}>
-                    {stats.postedPct}%
-                  </span>
-                </div>
-                <div className="progress-track">
-                  <div
-                    className="progress-fill"
-                    style={{
-                      width: `${stats.postedPct}%`,
-                      background: "var(--posting)",
-                    }}
-                  />
-                </div>
-              </div>
-
-              {(canQuickCreate || canQuickPost) && (
-                <div style={{ display: "flex", gap: 8, paddingTop: 4 }}>
-                  {canQuickCreate && (
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      style={{ flex: 1 }}
-                      onClick={() => onQuickAdd("created", cat)}
-                    >
-                      +1 {meta.label} Created
-                    </button>
-                  )}
-                  {canQuickPost && (
-                    <button
-                      type="button"
-                      className="btn btn-posting btn-sm"
-                      style={{ flex: 1 }}
-                      onClick={() => onQuickAdd("posted", cat)}
-                    >
-                      +1 Posted
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Team Contribution + Recent Entries */}
-      <div className="grid-2">
-        <div className="card">
-          <div style={{ marginBottom: 14 }}>
-            <h2 style={{ fontSize: "1.05rem", fontWeight: 800 }}>
-              Team Performance ({scope === "daily" ? "Daily" : "Overall"})
+      {/* Category Squircle Cards + Recent Feed (2-column clean split like reference) */}
+      <div className="grid-2" style={{ alignItems: "start" }}>
+        <div className="card stack-md">
+          <div>
+            <h2 style={{ fontSize: "1.02rem", fontWeight: 800 }}>
+              Work Channels
             </h2>
             <p className="form-hint">
-              Items created and published by each team member.
+              Tap +1 to log directly on any channel.
             </p>
           </div>
-          <div className="table-wrap">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Member</th>
-                  <th>Role</th>
-                  <th>Created</th>
-                  <th>Posted</th>
-                </tr>
-              </thead>
-              <tbody>
-                {teamStats.map(({ member, totalCreated, totalPosted }) => {
-                  const roleMeta = ROLE_META[member.role];
-                  return (
-                    <tr key={member.id}>
-                      <td>
-                        <div style={{ fontWeight: 700 }}>{member.name}</div>
-                        <div className="form-hint mono">@{member.loginId}</div>
-                      </td>
-                      <td>
-                        <span
-                          className="pill"
+
+          <div className="stack-md">
+            {CATEGORIES.map((cat) => {
+              const meta = CATEGORY_META[cat];
+              const s = getStats(cat);
+              return (
+                <div key={cat} className="squircle-row">
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 12,
+                      minWidth: 0,
+                      flex: 1,
+                    }}
+                  >
+                    <div
+                      className="squircle-icon"
+                      style={{ background: SQUIRCLE_GRADIENTS[cat] }}
+                    >
+                      <CategoryIcon category={cat} size={20} />
+                    </div>
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div style={{ fontWeight: 800, fontSize: "0.94rem" }}>
+                        {meta.label}
+                      </div>
+                      <div className="form-hint mono">
+                        {s.created}/{s.target} Created · {s.posted} Posted
+                      </div>
+                      <div className="progress-track" style={{ marginTop: 6 }}>
+                        <div
+                          className="progress-fill"
                           style={{
-                            color: roleMeta.color,
-                            background: roleMeta.bg,
+                            width: `${s.createdPct}%`,
+                            background: meta.color,
                           }}
-                        >
-                          {roleMeta.shortLabel}
-                        </span>
-                      </td>
-                      <td className="mono" style={{ fontWeight: 700 }}>
-                        {totalCreated}
-                      </td>
-                      <td
-                        className="mono"
-                        style={{ fontWeight: 700, color: "var(--posting)" }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
+                    {canCreate(cat) && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => onQuickAdd("created", cat)}
+                        title={`Add +1 ${meta.label} Created`}
                       >
-                        {totalPosted}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                        +1
+                      </button>
+                    )}
+                    {canPost && (
+                      <button
+                        type="button"
+                        className="btn btn-posting btn-sm"
+                        onClick={() => onQuickAdd("posted", cat)}
+                        title={`Add +1 ${meta.label} Posted`}
+                      >
+                        Post
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
 
-        <div className="card">
-          <div style={{ marginBottom: 14 }}>
-            <h2 style={{ fontSize: "1.05rem", fontWeight: 800 }}>
+        <div className="card stack-md">
+          <div>
+            <h2 style={{ fontSize: "1.02rem", fontWeight: 800 }}>
               Recent Activity ({sortedRecent.length})
             </h2>
-            <p className="form-hint">Latest production and posting entries.</p>
+            <p className="form-hint">
+              {q ? `Filtered by "${searchQuery}"` : "Latest team updates"}
+            </p>
           </div>
 
           {sortedRecent.length === 0 ? (
             <div className="empty-state">
-              No entries yet. Tap any +1 button above or click Log Work to add
-              an entry.
+              {q
+                ? `No entries match "${searchQuery}".`
+                : "No entries yet. Tap any +1 bubble above to get started!"}
             </div>
           ) : (
             <div className="feed-list">
-              {sortedRecent.slice(0, 8).map((entry) => {
+              {sortedRecent.slice(0, 6).map((entry) => {
                 const catMeta = CATEGORY_META[entry.category];
                 const isPosted = entry.kind === "posted";
                 const canDelete =
@@ -481,7 +539,7 @@ export default function OverviewBoard({
                               display: "inline-flex",
                               alignItems: "center",
                               gap: 4,
-                              color: "var(--posting)",
+                              color: "var(--accent)",
                               marginTop: 4,
                               fontWeight: 600,
                             }}

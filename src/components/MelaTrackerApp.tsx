@@ -2,15 +2,18 @@
 
 import React, { useEffect, useState } from "react";
 import {
-  Flame,
+  Sparkles,
   LayoutDashboard,
-  PlusSquare,
+  Plus,
   Target,
   Users,
   FileBarChart2,
   LogOut,
   Calendar,
   CheckCircle2,
+  Search,
+  UserPlus,
+  Bell,
 } from "lucide-react";
 import {
   CATEGORY_META,
@@ -39,12 +42,30 @@ import ReportsPanel from "./ReportsPanel";
 
 type ActiveTab = "overview" | "add" | "targets" | "team" | "reports";
 
+const AVATAR_GRADIENTS = [
+  "linear-gradient(135deg, #6c2bd9, #a855f7)",
+  "linear-gradient(135deg, #ff5c8d, #fb7185)",
+  "linear-gradient(135deg, #f59e0b, #fbbf24)",
+  "linear-gradient(135deg, #10b981, #34d399)",
+  "linear-gradient(135deg, #3b82f6, #60a5fa)",
+];
+
+function getInitials(name: string): string {
+  return name
+    .split(" ")
+    .map((w) => w[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+}
+
 export default function MelaTrackerApp() {
   const [hydrated, setHydrated] = useState(false);
   const [state, setState] = useState<TrackerState>(() => createInitialState());
   const [sessionUserId, setSessionUserId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<ActiveTab>("overview");
   const [selectedDate, setSelectedDate] = useState<string>(() => getTodayISO());
+  const [searchQuery, setSearchQuery] = useState("");
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
@@ -79,14 +100,15 @@ export default function MelaTrackerApp() {
   const handleLogin = (member: TeamMember) => {
     setSessionUserId(member.id);
     saveSessionUserId(member.id);
-    setActiveTab(member.role === "admin" ? "overview" : "add");
-    notify(`Welcome, ${member.name}!`);
+    setActiveTab("overview");
+    notify(`Welcome back, ${member.name}!`);
   };
 
   const handleLogout = () => {
     setSessionUserId(null);
     saveSessionUserId(null);
     setActiveTab("overview");
+    setSearchQuery("");
   };
 
   const handleAddEntry = (entryData: Omit<WorkEntry, "id" | "createdAt">) => {
@@ -132,7 +154,7 @@ export default function MelaTrackerApp() {
       ...prev,
       entries: prev.entries.filter((e) => e.id !== id),
     }));
-    notify("Entry deleted.");
+    notify("Entry removed.");
   };
 
   const handleSaveSettings = (nextSettings: MelaSettings) => {
@@ -244,23 +266,48 @@ export default function MelaTrackerApp() {
   const canManageTeam = isAdmin || Boolean(currentUser.canManageTeam);
   const roleMeta = ROLE_META[currentUser.role];
 
-  const tabs: { id: ActiveTab; label: string; icon: React.ReactNode }[] = [
+  const todayEntries = state.entries.filter((e) => e.date === selectedDate);
+  const todayTarget =
+    state.settings.targets.video.daily +
+    state.settings.targets.graphic.daily +
+    state.settings.targets.reel.daily;
+  const todayCreated = todayEntries
+    .filter((e) => e.kind === "created")
+    .reduce((s, e) => s + e.count, 0);
+  const todayPosted = todayEntries
+    .filter((e) => e.kind === "posted")
+    .reduce((s, e) => s + e.count, 0);
+  const completionPct =
+    todayTarget > 0
+      ? Math.min(100, Math.round((todayCreated / todayTarget) * 100))
+      : 0;
+
+  const activeTeam = state.team.filter((m) => m.active);
+
+  const navItems: {
+    id: ActiveTab;
+    label: string;
+    icon: React.ReactNode;
+    badge?: number;
+  }[] = [
     {
       id: "overview",
       label: "Dashboard",
-      icon: <LayoutDashboard size={16} />,
+      icon: <LayoutDashboard size={18} />,
     },
     {
       id: "add",
-      label: currentUser.role === "posting" ? "Log Posted" : "Log Work",
-      icon: <PlusSquare size={16} />,
+      label: currentUser.role === "posting" ? "Log Posted" : "Quick Log",
+      icon: <Plus size={18} />,
+      badge: todayEntries.length > 0 ? todayEntries.length : undefined,
     },
     ...(canManageTeam
       ? [
           {
             id: "team" as ActiveTab,
             label: "Team & IDs",
-            icon: <Users size={16} />,
+            icon: <Users size={18} />,
+            badge: activeTeam.length,
           },
         ]
       : []),
@@ -269,69 +316,121 @@ export default function MelaTrackerApp() {
           {
             id: "targets" as ActiveTab,
             label: "Targets",
-            icon: <Target size={16} />,
+            icon: <Target size={18} />,
           },
         ]
       : []),
     {
       id: "reports",
       label: "Reports",
-      icon: <FileBarChart2 size={16} />,
+      icon: <FileBarChart2 size={18} />,
     },
   ];
 
-  const initials = currentUser.name
-    .split(" ")
-    .map((w) => w[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
+  const firstName = currentUser.name.split(" ")[0];
 
   return (
-    <div className="app-shell">
-      <header className="topbar">
-        <div className="topbar-inner">
-          <div className="topbar-left">
-            <div className="topbar-brand-icon">
-              <Flame size={20} />
+    <div className="glass-viewport">
+      <div className="glass-window">
+        {/* MOBILE TOP BAR */}
+        <header className="mobile-topbar">
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <div className="rail-brand-icon" style={{ width: 34, height: 34 }}>
+              <Sparkles size={17} />
             </div>
             <div>
-              <div className="topbar-title">{state.settings.melaName}</div>
-              <div className="topbar-meta">
-                <span>ConnectKar Mela Work Tracker</span>
-                {state.settings.location && (
-                  <>
-                    <span>·</span>
-                    <span>{state.settings.location}</span>
-                  </>
-                )}
+              <div style={{ fontWeight: 800, fontSize: "0.95rem", lineHeight: 1.1 }}>
+                {state.settings.melaName}
+              </div>
+              <div style={{ fontSize: "0.72rem", color: roleMeta.color, fontWeight: 700 }}>
+                {currentUser.name} · {roleMeta.shortLabel}
               </div>
             </div>
           </div>
 
-          <div className="topbar-right">
-            <label className="date-pill" title="Select Tracking Date">
-              <Calendar size={15} color="var(--text-muted)" />
-              <input
-                type="date"
-                value={selectedDate}
-                onChange={(e) => setSelectedDate(e.target.value)}
-                aria-label="Tracking date"
-              />
-            </label>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={handleLogout}
+          >
+            <LogOut size={14} /> Switch
+          </button>
+        </header>
 
-            <div className="user-badge">
-              <div
-                className="user-avatar"
-                style={{ background: roleMeta.color }}
-              >
-                {initials}
+        {/* LEFT SIDEBAR (DESKTOP) */}
+        <aside className="left-rail">
+          <div>
+            <div className="rail-brand">
+              <div className="rail-brand-icon">
+                <Sparkles size={19} />
               </div>
-              <div>
-                <div className="user-info-name">{currentUser.name}</div>
+              <div style={{ minWidth: 0 }}>
+                <div className="rail-brand-title">MelaTrack</div>
+                <div className="rail-brand-sub">{state.settings.melaName}</div>
+              </div>
+            </div>
+
+            <nav className="rail-nav" aria-label="Sidebar navigation">
+              {navItems.map((item) => (
+                <button
+                  key={item.id}
+                  id={`nav-tab-${item.id}`}
+                  type="button"
+                  className={`rail-btn ${activeTab === item.id ? "active" : ""}`}
+                  onClick={() => setActiveTab(item.id)}
+                >
+                  <span className="rail-btn-left">
+                    {item.icon}
+                    <span>{item.label}</span>
+                  </span>
+                  {item.badge !== undefined && (
+                    <span className="rail-badge">{item.badge}</span>
+                  )}
+                </button>
+              ))}
+            </nav>
+          </div>
+
+          <div className="rail-footer">
+            <div className="rail-section-label">Signed In As</div>
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 10,
+                padding: "8px",
+                borderRadius: 14,
+                background: "rgba(108, 43, 217, 0.06)",
+              }}
+            >
+              <div
+                className="avatar-circle"
+                style={{
+                  width: 34,
+                  height: 34,
+                  background: AVATAR_GRADIENTS[0],
+                }}
+              >
+                {getInitials(currentUser.name)}
+              </div>
+              <div style={{ minWidth: 0, flex: 1 }}>
                 <div
-                  className="user-info-role"
-                  style={{ color: roleMeta.color }}
+                  style={{
+                    fontWeight: 700,
+                    fontSize: "0.84rem",
+                    whiteSpace: "nowrap",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                  }}
+                >
+                  {currentUser.name}
+                </div>
+                <div
+                  style={{
+                    fontSize: "0.72rem",
+                    fontWeight: 700,
+                    color: roleMeta.color,
+                  }}
                 >
                   {roleMeta.label}
                 </div>
@@ -341,90 +440,324 @@ export default function MelaTrackerApp() {
             <button
               id="logout-btn"
               type="button"
-              className="btn btn-secondary btn-sm"
+              className="btn btn-secondary btn-sm btn-full"
               onClick={handleLogout}
             >
               <LogOut size={14} />
               Switch User
             </button>
           </div>
-        </div>
-      </header>
+        </aside>
 
-      <nav className="nav-strip" aria-label="Main navigation">
-        <div className="nav-inner">
-          {tabs.map((tab) => (
-            <button
-              key={tab.id}
-              id={`nav-tab-${tab.id}`}
-              type="button"
-              className={`nav-tab ${activeTab === tab.id ? "active" : ""}`}
-              onClick={() => setActiveTab(tab.id)}
-            >
-              {tab.icon}
-              <span>{tab.label}</span>
-            </button>
-          ))}
-        </div>
+        {/* CENTER MAIN STAGE */}
+        <main className="center-stage">
+          <div className="stage-topbar">
+            <div>
+              <h1 className="greeting-title">
+                {activeTab === "overview"
+                  ? "Dashboard"
+                  : activeTab === "add"
+                  ? "Quick Log"
+                  : activeTab === "team"
+                  ? "Team & IDs"
+                  : activeTab === "targets"
+                  ? "Targets"
+                  : "Reports"}
+              </h1>
+              <p className="greeting-sub">
+                Hello {firstName}, welcome back!
+              </p>
+            </div>
+
+            <div className="search-controls">
+              {activeTab === "overview" && (
+                <label className="search-pill">
+                  <Search size={15} color="var(--text-muted)" />
+                  <input
+                    type="search"
+                    placeholder="Search posts, team, video..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    aria-label="Search dashboard"
+                  />
+                </label>
+              )}
+
+              <label className="date-pill" title="Select Tracking Date">
+                <Calendar size={14} color="var(--accent)" />
+                <input
+                  type="date"
+                  value={selectedDate}
+                  onChange={(e) => setSelectedDate(e.target.value)}
+                  aria-label="Tracking date"
+                />
+              </label>
+            </div>
+          </div>
+
+          {activeTab === "overview" && (
+            <OverviewBoard
+              settings={state.settings}
+              entries={state.entries}
+              selectedDate={selectedDate}
+              searchQuery={searchQuery}
+              currentUser={currentUser}
+              canManageTeam={canManageTeam}
+              onGoToAddWork={() => setActiveTab("add")}
+              onGoToTeam={() => setActiveTab("team")}
+              onQuickAdd={handleQuickAdd}
+              onDeleteEntry={handleDeleteEntry}
+            />
+          )}
+
+          {activeTab === "add" && (
+            <WorkEntryPanel
+              currentUser={currentUser}
+              settings={state.settings}
+              entries={state.entries}
+              selectedDate={selectedDate}
+              onAddEntry={handleAddEntry}
+              onDeleteEntry={handleDeleteEntry}
+            />
+          )}
+
+          {activeTab === "team" && canManageTeam && (
+            <TeamPanel
+              team={state.team}
+              currentUser={currentUser}
+              onAddMember={handleAddMember}
+              onUpdateMember={handleUpdateMember}
+              onToggleActive={handleToggleActive}
+              onDeleteMember={handleDeleteMember}
+              onCopySuccess={notify}
+            />
+          )}
+
+          {activeTab === "targets" && isAdmin && (
+            <TargetsPanel
+              settings={state.settings}
+              onSaveSettings={handleSaveSettings}
+            />
+          )}
+
+          {activeTab === "reports" && (
+            <ReportsPanel
+              state={state}
+              currentUser={currentUser}
+              onImportState={handleImportState}
+              onClearEntries={handleClearEntries}
+              onResetDemo={handleResetDemo}
+              onNotify={notify}
+            />
+          )}
+        </main>
+
+        {/* RIGHT FROSTED PASTEL PANEL (DESKTOP) */}
+        <aside className="right-rail">
+          <div className="stack-lg">
+            <div className="right-header">
+              <div style={{ display: "flex", gap: 8 }}>
+                <button
+                  type="button"
+                  className="icon-circle-btn"
+                  onClick={() => setActiveTab("add")}
+                  title="Quick Log"
+                >
+                  <Plus size={17} />
+                </button>
+                <button
+                  type="button"
+                  className="icon-circle-btn"
+                  onClick={() => setActiveTab("reports")}
+                  title="Today's Activity"
+                >
+                  <Bell size={17} />
+                </button>
+              </div>
+              <div
+                className="avatar-circle"
+                style={{ background: AVATAR_GRADIENTS[0] }}
+                title={`${currentUser.name} (${roleMeta.label})`}
+              >
+                {getInitials(currentUser.name)}
+              </div>
+            </div>
+
+            <div>
+              <div
+                style={{
+                  fontWeight: 800,
+                  fontSize: "0.95rem",
+                  marginBottom: 12,
+                }}
+              >
+                Active Team
+              </div>
+
+              <div className="team-mini-list">
+                {activeTeam.slice(0, 6).map((m, idx) => {
+                  const mEntries = todayEntries.filter(
+                    (e) => e.memberId === m.id
+                  );
+                  const count = mEntries.reduce((s, e) => s + e.count, 0);
+                  const mRole = ROLE_META[m.role];
+                  return (
+                    <div key={m.id} className="team-mini-row">
+                      <div className="team-mini-left">
+                        <div
+                          className="avatar-circle"
+                          style={{
+                            width: 34,
+                            height: 34,
+                            fontSize: "0.74rem",
+                            background:
+                              AVATAR_GRADIENTS[idx % AVATAR_GRADIENTS.length],
+                          }}
+                        >
+                          {getInitials(m.name)}
+                        </div>
+                        <div style={{ minWidth: 0 }}>
+                          <div
+                            style={{
+                              fontWeight: 700,
+                              fontSize: "0.84rem",
+                              whiteSpace: "nowrap",
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                            }}
+                          >
+                            {m.name}
+                          </div>
+                          <div className="form-hint" style={{ fontSize: "0.72rem" }}>
+                            {mRole.shortLabel} · @{m.loginId}
+                          </div>
+                        </div>
+                      </div>
+                      <span
+                        className="mono"
+                        style={{
+                          fontWeight: 800,
+                          fontSize: "0.8rem",
+                          color: m.role === "posting" ? "var(--posting)" : "var(--accent)",
+                        }}
+                      >
+                        +{count}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {canManageTeam && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  style={{
+                    marginTop: 10,
+                    color: "var(--pink)",
+                    paddingLeft: 4,
+                  }}
+                  onClick={() => setActiveTab("team")}
+                >
+                  <UserPlus size={14} /> Manage All {state.team.length} Members
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Bottom Glass Goal Card (matching reference screenshot) */}
+          <div className="promo-glass-card">
+            <div className="promo-blob-1" />
+            <div className="promo-blob-2" />
+            <div style={{ position: "relative", zIndex: 1 }}>
+              <div style={{ fontWeight: 800, fontSize: "0.98rem" }}>
+                Daily Goal: {completionPct}%
+              </div>
+              <p
+                style={{
+                  fontSize: "0.78rem",
+                  color: "var(--text-secondary)",
+                  marginTop: 5,
+                  maxWidth: 180,
+                }}
+              >
+                {todayCreated} created and {todayPosted} posted out of{" "}
+                {todayTarget} daily target.
+              </p>
+              <button
+                type="button"
+                onClick={() =>
+                  setActiveTab(canManageTeam ? "team" : "add")
+                }
+                style={{
+                  marginTop: 12,
+                  border: "none",
+                  background: "transparent",
+                  color: "var(--pink)",
+                  fontWeight: 800,
+                  fontSize: "0.82rem",
+                  cursor: "pointer",
+                  padding: 0,
+                }}
+              >
+                {canManageTeam ? "Create Team ID →" : "Log Work Now →"}
+              </button>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      {/* MOBILE INSTAGRAM-STYLE BOTTOM NAV */}
+      <nav className="mobile-bottom-nav" aria-label="Mobile navigation">
+        <button
+          type="button"
+          className={`mobile-nav-btn ${activeTab === "overview" ? "active" : ""}`}
+          onClick={() => setActiveTab("overview")}
+        >
+          <LayoutDashboard size={20} />
+          <span>Home</span>
+        </button>
+
+        {canManageTeam && (
+          <button
+            type="button"
+            className={`mobile-nav-btn ${activeTab === "team" ? "active" : ""}`}
+            onClick={() => setActiveTab("team")}
+          >
+            <Users size={20} />
+            <span>Team</span>
+          </button>
+        )}
+
+        <button
+          type="button"
+          className="mobile-nav-plus"
+          onClick={() => setActiveTab("add")}
+          aria-label="Quick Log"
+        >
+          <Plus size={24} />
+        </button>
+
+        {isAdmin && (
+          <button
+            type="button"
+            className={`mobile-nav-btn ${activeTab === "targets" ? "active" : ""}`}
+            onClick={() => setActiveTab("targets")}
+          >
+            <Target size={20} />
+            <span>Targets</span>
+          </button>
+        )}
+
+        <button
+          type="button"
+          className={`mobile-nav-btn ${activeTab === "reports" ? "active" : ""}`}
+          onClick={() => setActiveTab("reports")}
+        >
+          <FileBarChart2 size={20} />
+          <span>Reports</span>
+        </button>
       </nav>
-
-      <main className="main-content">
-        {activeTab === "overview" && (
-          <OverviewBoard
-            settings={state.settings}
-            team={state.team}
-            entries={state.entries}
-            selectedDate={selectedDate}
-            currentUser={currentUser}
-            canManageTeam={canManageTeam}
-            onGoToAddWork={() => setActiveTab("add")}
-            onGoToTeam={() => setActiveTab("team")}
-            onQuickAdd={handleQuickAdd}
-            onDeleteEntry={handleDeleteEntry}
-          />
-        )}
-
-        {activeTab === "add" && (
-          <WorkEntryPanel
-            currentUser={currentUser}
-            settings={state.settings}
-            entries={state.entries}
-            selectedDate={selectedDate}
-            onAddEntry={handleAddEntry}
-            onDeleteEntry={handleDeleteEntry}
-          />
-        )}
-
-        {activeTab === "team" && canManageTeam && (
-          <TeamPanel
-            team={state.team}
-            currentUser={currentUser}
-            onAddMember={handleAddMember}
-            onUpdateMember={handleUpdateMember}
-            onToggleActive={handleToggleActive}
-            onDeleteMember={handleDeleteMember}
-            onCopySuccess={notify}
-          />
-        )}
-
-        {activeTab === "targets" && isAdmin && (
-          <TargetsPanel
-            settings={state.settings}
-            onSaveSettings={handleSaveSettings}
-          />
-        )}
-
-        {activeTab === "reports" && (
-          <ReportsPanel
-            state={state}
-            currentUser={currentUser}
-            onImportState={handleImportState}
-            onClearEntries={handleClearEntries}
-            onResetDemo={handleResetDemo}
-            onNotify={notify}
-          />
-        )}
-      </main>
 
       {toast && (
         <div className="toast" role="status">
