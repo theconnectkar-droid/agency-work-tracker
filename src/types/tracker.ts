@@ -16,6 +16,7 @@ export interface TeamMember {
   password: string;
   role: UserRole;
   phone?: string;
+  canManageTeam?: boolean;
   active: boolean;
   createdAt: string;
 }

@@ -9,13 +9,23 @@ import {
   Trash2,
   Power,
   AlertCircle,
+  Pencil,
+  Check,
+  X,
+  Wand2,
+  MessageCircle,
+  ShieldCheck,
 } from "lucide-react";
 import { ROLE_META, TeamMember, UserRole } from "@/types/tracker";
 
 interface TeamPanelProps {
   team: TeamMember[];
-  currentUserId: string;
+  currentUser: TeamMember;
   onAddMember: (member: Omit<TeamMember, "id" | "createdAt">) => void;
+  onUpdateMember: (
+    id: string,
+    updates: Partial<Omit<TeamMember, "id" | "createdAt">>
+  ) => void;
   onToggleActive: (id: string) => void;
   onDeleteMember: (id: string) => void;
   onCopySuccess: (msg: string) => void;
@@ -25,37 +35,75 @@ const ROLES: UserRole[] = ["video", "graphic", "reel", "posting", "admin"];
 
 export default function TeamPanel({
   team,
-  currentUserId,
+  currentUser,
   onAddMember,
+  onUpdateMember,
   onToggleActive,
   onDeleteMember,
   onCopySuccess,
 }: TeamPanelProps) {
+  const isAdmin = currentUser.role === "admin";
+
+  // Add form state
   const [name, setName] = useState("");
   const [loginId, setLoginId] = useState("");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<UserRole>("video");
   const [phone, setPhone] = useState("");
+  const [canManageTeam, setCanManageTeam] = useState(false);
   const [error, setError] = useState("");
+
+  // Password reveal & inline editing state
   const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editForm, setEditForm] = useState<{
+    name: string;
+    loginId: string;
+    password: string;
+    role: UserRole;
+    phone: string;
+    canManageTeam: boolean;
+  } | null>(null);
+  const [editError, setEditError] = useState("");
+
+  const autoGenerateCreds = () => {
+    const baseName = name
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, "")
+      .slice(0, 8);
+    const prefix = baseName || role;
+    let candidate = `${prefix}_${role.slice(0, 3)}`;
+    let suffix = 1;
+    while (team.some((m) => m.loginId.toLowerCase() === candidate)) {
+      candidate = `${prefix}${suffix}`;
+      suffix += 1;
+    }
+    const pin = String(Math.floor(1000 + Math.random() * 9000));
+    setLoginId(candidate);
+    setPassword(pin);
+    setError("");
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
 
     const cleanId = loginId.trim().toLowerCase().replace(/\s+/g, "");
+    if (!name.trim()) {
+      setError("Member ka naam daalein.");
+      return;
+    }
     if (!cleanId) {
       setError("Login ID zaroori hai.");
       return;
     }
-
     if (team.some((m) => m.loginId.toLowerCase() === cleanId)) {
-      setError(`Login ID "${cleanId}" pehle se exist karta hai.`);
+      setError(`Login ID "${cleanId}" pehle se bana hua hai.`);
       return;
     }
-
     if (password.trim().length < 3) {
-      setError("Password kam se kam 3 characters ka hona chahiye.");
+      setError("Password kam se kam 3 characters ka rakhein.");
       return;
     }
 
@@ -63,8 +111,9 @@ export default function TeamPanel({
       name: name.trim(),
       loginId: cleanId,
       password: password.trim(),
-      role,
+      role: !isAdmin && role === "admin" ? "video" : role,
       phone: phone.trim() || undefined,
+      canManageTeam: role === "admin" ? true : canManageTeam,
       active: true,
     });
 
@@ -72,32 +121,98 @@ export default function TeamPanel({
     setLoginId("");
     setPassword("");
     setPhone("");
+    setCanManageTeam(false);
+  };
+
+  const startEdit = (m: TeamMember) => {
+    setEditingId(m.id);
+    setEditError("");
+    setEditForm({
+      name: m.name,
+      loginId: m.loginId,
+      password: m.password,
+      role: m.role,
+      phone: m.phone ?? "",
+      canManageTeam: Boolean(m.canManageTeam || m.role === "admin"),
+    });
+  };
+
+  const saveEdit = (id: string) => {
+    if (!editForm) return;
+    setEditError("");
+
+    const cleanId = editForm.loginId.trim().toLowerCase().replace(/\s+/g, "");
+    if (!editForm.name.trim() || !cleanId || editForm.password.trim().length < 3) {
+      setEditError("Naam, Login ID, aur kam se kam 3-digit Password zaroori hai.");
+      return;
+    }
+
+    const duplicate = team.some(
+      (m) => m.id !== id && m.loginId.toLowerCase() === cleanId
+    );
+    if (duplicate) {
+      setEditError(`Login ID "${cleanId}" kisi aur member ke paas hai.`);
+      return;
+    }
+
+    onUpdateMember(id, {
+      name: editForm.name.trim(),
+      loginId: cleanId,
+      password: editForm.password.trim(),
+      role: editForm.role,
+      phone: editForm.phone.trim() || undefined,
+      canManageTeam:
+        editForm.role === "admin" ? true : editForm.canManageTeam,
+    });
+
+    setEditingId(null);
+    setEditForm(null);
   };
 
   const toggleReveal = (id: string) => {
     setRevealedIds((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
+  const buildShareText = (m: TeamMember) => {
+    const appUrl =
+      typeof window !== "undefined"
+        ? window.location.origin + window.location.pathname
+        : "https://theconnectkar-droid.github.io/mela-work-tracker/";
+    return `Mela Work Tracker Login\nLink: ${appUrl}\nName: ${m.name}\nRole: ${ROLE_META[m.role].label}\nLogin ID: ${m.loginId}\nPassword: ${m.password}`;
+  };
+
   const copyCredentials = async (m: TeamMember) => {
-    const text = `Mela Work Tracker Login\nName: ${m.name}\nRole: ${ROLE_META[m.role].label}\nLogin ID: ${m.loginId}\nPassword: ${m.password}`;
+    const text = buildShareText(m);
     try {
       await navigator.clipboard.writeText(text);
-      onCopySuccess(`${m.name} ka ID & Password copy ho gaya!`);
+      onCopySuccess(`${m.name} ka Link + ID/Pass copy ho gaya!`);
     } catch {
       onCopySuccess(`ID: ${m.loginId} | Pass: ${m.password}`);
     }
   };
 
+  const shareOnWhatsApp = (m: TeamMember) => {
+    const text = encodeURIComponent(buildShareText(m));
+    const cleanPhone = (m.phone || "").replace(/\D/g, "");
+    const url = cleanPhone
+      ? `https://wa.me/${cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone}?text=${text}`
+      : `https://wa.me/?text=${text}`;
+    window.open(url, "_blank", "noopener,noreferrer");
+  };
+
   const activeAdminCount = team.filter((m) => m.role === "admin" && m.active).length;
+  const assignableRoles = isAdmin
+    ? ROLES
+    : ROLES.filter((r) => r !== "admin");
 
   return (
     <div className="stack-lg">
       <div className="section-header">
         <div>
-          <h1 className="section-title">Team & Login ID / Password</h1>
+          <h1 className="section-title">Team & ID / Password Power</h1>
           <p className="section-sub">
-            Video, Graphic, Reel aur Posting team members add karein aur unka
-            Login ID & Password banayein.
+            Naye team member ka ID & Password banayein, kisi ka bhi password
+            change karein, aur 1 click me WhatsApp par bhejein.
           </p>
         </div>
       </div>
@@ -105,9 +220,28 @@ export default function TeamPanel({
       <div className="grid-2" style={{ alignItems: "start" }}>
         {/* Add Team Member Form */}
         <div className="card">
-          <h2 style={{ fontSize: "1.05rem", fontWeight: 800, marginBottom: 14 }}>
-            Naya Team Member Add Karein
-          </h2>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 8,
+              marginBottom: 14,
+              flexWrap: "wrap",
+            }}
+          >
+            <h2 style={{ fontSize: "1.08rem", fontWeight: 800 }}>
+              Naya Team ID / Password Banao
+            </h2>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={autoGenerateCreds}
+            >
+              <Wand2 size={14} />
+              Auto ID & Pass
+            </button>
+          </div>
 
           <form onSubmit={handleSubmit} className="stack-md">
             {error && (
@@ -119,13 +253,13 @@ export default function TeamPanel({
 
             <div className="form-group">
               <label htmlFor="member-name" className="form-label">
-                Member Name
+                Member Ka Naam
               </label>
               <input
                 id="member-name"
                 type="text"
                 className="input"
-                placeholder="e.g. Rohit Sharma"
+                placeholder="e.g. Rohit (Video)"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 required
@@ -133,33 +267,41 @@ export default function TeamPanel({
             </div>
 
             <div className="form-group">
-              <label htmlFor="member-role" className="form-label">
-                Work Role (Kaunsi entry dalega?)
-              </label>
-              <select
-                id="member-role"
-                className="select"
-                value={role}
-                onChange={(e) => setRole(e.target.value as UserRole)}
-              >
-                {ROLES.map((r) => (
-                  <option key={r} value={r}>
-                    {ROLE_META[r].label} — {ROLE_META[r].description}
-                  </option>
-                ))}
-              </select>
+              <label className="form-label">Kaam / Role Chunein</label>
+              <div className="chip-row">
+                {assignableRoles.map((r) => {
+                  const meta = ROLE_META[r];
+                  const active = role === r;
+                  return (
+                    <button
+                      key={r}
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => setRole(r)}
+                      style={{
+                        background: active ? meta.color : "var(--bg)",
+                        color: active ? "#fff" : "var(--text)",
+                        borderColor: active ? meta.color : "var(--border-strong)",
+                      }}
+                    >
+                      {meta.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="form-hint">{ROLE_META[role].description}</div>
             </div>
 
             <div className="grid-2">
               <div className="form-group">
                 <label htmlFor="member-login-id" className="form-label">
-                  Login ID (Username)
+                  Login ID
                 </label>
                 <input
                   id="member-login-id"
                   type="text"
                   className="input mono"
-                  placeholder="e.g. rohit_video"
+                  placeholder="e.g. rohit1"
                   value={loginId}
                   onChange={(e) => setLoginId(e.target.value)}
                   required
@@ -174,7 +316,7 @@ export default function TeamPanel({
                   id="member-password"
                   type="text"
                   className="input mono"
-                  placeholder="e.g. mela2026"
+                  placeholder="e.g. 1234"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
@@ -184,7 +326,7 @@ export default function TeamPanel({
 
             <div className="form-group">
               <label htmlFor="member-phone" className="form-label">
-                Phone / WhatsApp (Optional)
+                WhatsApp Number (Optional — direct share ke liye)
               </label>
               <input
                 id="member-phone"
@@ -196,143 +338,348 @@ export default function TeamPanel({
               />
             </div>
 
+            {isAdmin && role !== "admin" && (
+              <label className="checkbox-card">
+                <input
+                  type="checkbox"
+                  checked={canManageTeam}
+                  onChange={(e) => setCanManageTeam(e.target.checked)}
+                />
+                <div>
+                  <div style={{ fontSize: "0.84rem", fontWeight: 700 }}>
+                    Team ID / Password Banane Ki Power Do
+                  </div>
+                  <div className="form-hint">
+                    On karne par ye member bhi naye team members ka ID aur
+                    Password bana aur edit kar sakega.
+                  </div>
+                </div>
+              </label>
+            )}
+
             <button
               id="add-team-member-btn"
               type="submit"
               className="btn btn-primary btn-full"
             >
               <UserPlus size={16} />
-              Team Member Add Karein
+              Team Member Save Karein
             </button>
           </form>
         </div>
 
-        {/* Team List Table */}
+        {/* Team List */}
         <div className="card">
           <div style={{ marginBottom: 14 }}>
-            <h2 style={{ fontSize: "1.05rem", fontWeight: 800 }}>
-              All Team Members ({team.length})
+            <h2 style={{ fontSize: "1.08rem", fontWeight: 800 }}>
+              Sabhi Team Members ({team.length})
             </h2>
             <p className="form-hint">
-              Copy icon click karke ID/Password WhatsApp par share kar sakte
-              hain.
+              Pencil icon se ID/Password edit karein, WhatsApp icon se turant
+              bhejein.
             </p>
           </div>
 
-          <div className="table-wrap">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Name & Role</th>
-                  <th>Login ID / Pass</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {team.map((m) => {
-                  const roleMeta = ROLE_META[m.role];
-                  const isRevealed = Boolean(revealedIds[m.id]);
-                  const isLastAdmin =
-                    m.role === "admin" && m.active && activeAdminCount <= 1;
-                  const isSelf = m.id === currentUserId;
+          <div className="stack-md">
+            {team.map((m) => {
+              const roleMeta = ROLE_META[m.role];
+              const isRevealed = Boolean(revealedIds[m.id]);
+              const isEditing = editingId === m.id && editForm;
+              const isLastAdmin =
+                m.role === "admin" && m.active && activeAdminCount <= 1;
+              const isSelf = m.id === currentUser.id;
+              const canEditThisMember = isAdmin || m.role !== "admin";
 
-                  return (
-                    <tr
-                      key={m.id}
-                      style={{ opacity: m.active ? 1 : 0.55 }}
+              if (isEditing && editForm) {
+                return (
+                  <div key={m.id} className="edit-box">
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                      }}
                     >
-                      <td>
-                        <div style={{ fontWeight: 700 }}>
-                          {m.name} {isSelf && <span className="form-hint">(You)</span>}
-                        </div>
-                        <div style={{ display: "flex", gap: 6, marginTop: 4, flexWrap: "wrap" }}>
+                      <strong style={{ fontSize: "0.9rem" }}>
+                        Edit Member: {m.name}
+                      </strong>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => {
+                          setEditingId(null);
+                          setEditForm(null);
+                        }}
+                      >
+                        <X size={14} /> Cancel
+                      </button>
+                    </div>
+
+                    {editError && (
+                      <div className="alert alert-error">{editError}</div>
+                    )}
+
+                    <div className="grid-2">
+                      <div className="form-group">
+                        <label className="form-label">Naam</label>
+                        <input
+                          type="text"
+                          className="input"
+                          value={editForm.name}
+                          onChange={(e) =>
+                            setEditForm({ ...editForm, name: e.target.value })
+                          }
+                        />
+                      </div>
+
+                      <div className="form-group">
+                        <label className="form-label">Role</label>
+                        <select
+                          className="select"
+                          value={editForm.role}
+                          disabled={isLastAdmin}
+                          onChange={(e) =>
+                            setEditForm({
+                              ...editForm,
+                              role: e.target.value as UserRole,
+                            })
+                          }
+                        >
+                          {assignableRoles.map((r) => (
+                            <option key={r} value={r}>
+                              {ROLE_META[r].label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="form-group">
+                        <label className="form-label">Login ID</label>
+                        <input
+                          type="text"
+                          className="input mono"
+                          value={editForm.loginId}
+                          onChange={(e) =>
+                            setEditForm({ ...editForm, loginId: e.target.value })
+                          }
+                        />
+                      </div>
+
+                      <div className="form-group">
+                        <label className="form-label">Password</label>
+                        <input
+                          type="text"
+                          className="input mono"
+                          value={editForm.password}
+                          onChange={(e) =>
+                            setEditForm({
+                              ...editForm,
+                              password: e.target.value,
+                            })
+                          }
+                        />
+                      </div>
+                    </div>
+
+                    <div className="form-group">
+                      <label className="form-label">WhatsApp Phone</label>
+                      <input
+                        type="tel"
+                        className="input"
+                        value={editForm.phone}
+                        onChange={(e) =>
+                          setEditForm({ ...editForm, phone: e.target.value })
+                        }
+                      />
+                    </div>
+
+                    {isAdmin && editForm.role !== "admin" && (
+                      <label className="checkbox-card">
+                        <input
+                          type="checkbox"
+                          checked={editForm.canManageTeam}
+                          onChange={(e) =>
+                            setEditForm({
+                              ...editForm,
+                              canManageTeam: e.target.checked,
+                            })
+                          }
+                        />
+                        <span style={{ fontSize: "0.82rem", fontWeight: 700 }}>
+                          Team ID / Password Banane Ki Power Do
+                        </span>
+                      </label>
+                    )}
+
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      onClick={() => saveEdit(m.id)}
+                    >
+                      <Check size={14} /> Changes Save Karein
+                    </button>
+                  </div>
+                );
+              }
+
+              return (
+                <div
+                  key={m.id}
+                  className="feed-item"
+                  style={{
+                    opacity: m.active ? 1 : 0.55,
+                    flexDirection: "column",
+                    gap: 10,
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "flex-start",
+                      width: "100%",
+                      gap: 10,
+                      flexWrap: "wrap",
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontWeight: 800, fontSize: "0.95rem" }}>
+                        {m.name}{" "}
+                        {isSelf && <span className="form-hint">(You)</span>}
+                      </div>
+                      <div
+                        style={{
+                          display: "flex",
+                          gap: 6,
+                          marginTop: 5,
+                          flexWrap: "wrap",
+                        }}
+                      >
+                        <span
+                          className="pill"
+                          style={{
+                            background: roleMeta.bg,
+                            color: roleMeta.color,
+                          }}
+                        >
+                          {roleMeta.label}
+                        </span>
+                        {(m.canManageTeam || m.role === "admin") && (
                           <span
                             className="pill"
                             style={{
-                              background: roleMeta.bg,
-                              color: roleMeta.color,
+                              background: "var(--accent-soft)",
+                              color: "var(--accent)",
                             }}
                           >
-                            {roleMeta.label}
+                            <ShieldCheck size={12} /> ID/Pass Power
                           </span>
-                          {!m.active && (
-                            <span
-                              className="pill"
-                              style={{
-                                background: "var(--danger-bg)",
-                                color: "var(--danger)",
-                              }}
-                            >
-                              Disabled
-                            </span>
-                          )}
-                        </div>
-                      </td>
+                        )}
+                        {!m.active && (
+                          <span
+                            className="pill"
+                            style={{
+                              background: "var(--danger-bg)",
+                              color: "var(--danger)",
+                            }}
+                          >
+                            Disabled
+                          </span>
+                        )}
+                      </div>
+                    </div>
 
-                      <td>
-                        <div className="mono" style={{ fontWeight: 700, fontSize: "0.84rem" }}>
-                          ID: {m.loginId}
-                        </div>
-                        <div
-                          className="mono"
-                          style={{
-                            fontSize: "0.8rem",
-                            color: "var(--text-secondary)",
-                            display: "flex",
-                            alignItems: "center",
-                            gap: 6,
-                          }}
+                    <div
+                      className="mono"
+                      style={{
+                        background: "var(--bg)",
+                        border: "1px solid var(--border)",
+                        borderRadius: "var(--radius-sm)",
+                        padding: "6px 10px",
+                        fontSize: "0.8rem",
+                      }}
+                    >
+                      <div>
+                        ID: <strong>{m.loginId}</strong>
+                      </div>
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 6,
+                        }}
+                      >
+                        <span>
+                          Pass: <strong>{isRevealed ? m.password : "••••"}</strong>
+                        </span>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          style={{ padding: "1px 4px" }}
+                          onClick={() => toggleReveal(m.id)}
+                          title={isRevealed ? "Hide" : "Show"}
                         >
-                          <span>
-                            Pass: {isRevealed ? m.password : "••••••"}
-                          </span>
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-sm"
-                            style={{ padding: "2px 4px" }}
-                            onClick={() => toggleReveal(m.id)}
-                            title={isRevealed ? "Hide" : "Show"}
-                          >
-                            {isRevealed ? <EyeOff size={13} /> : <Eye size={13} />}
-                          </button>
-                        </div>
-                      </td>
+                          {isRevealed ? <EyeOff size={13} /> : <Eye size={13} />}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
 
-                      <td>
-                        <div style={{ display: "flex", gap: 4 }}>
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            onClick={() => copyCredentials(m)}
-                            title="Copy ID & Password"
-                          >
-                            <Copy size={13} />
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            onClick={() => onToggleActive(m.id)}
-                            disabled={isLastAdmin || isSelf}
-                            title={m.active ? "Disable account" : "Enable account"}
-                          >
-                            <Power size={13} />
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-danger-soft btn-sm"
-                            onClick={() => onDeleteMember(m.id)}
-                            disabled={isLastAdmin || isSelf}
-                            title="Delete member"
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                  <div
+                    style={{
+                      display: "flex",
+                      gap: 6,
+                      flexWrap: "wrap",
+                      width: "100%",
+                    }}
+                  >
+                    <button
+                      type="button"
+                      className="btn btn-whatsapp btn-sm"
+                      onClick={() => shareOnWhatsApp(m)}
+                    >
+                      <MessageCircle size={13} /> WhatsApp
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => copyCredentials(m)}
+                    >
+                      <Copy size={13} /> Copy
+                    </button>
+                    {canEditThisMember && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => startEdit(m)}
+                      >
+                        <Pencil size={13} /> Edit ID/Pass
+                      </button>
+                    )}
+                    {canEditThisMember && !isLastAdmin && !isSelf && (
+                      <>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => onToggleActive(m.id)}
+                          title={m.active ? "Disable" : "Enable"}
+                        >
+                          <Power size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-danger-soft btn-sm"
+                          onClick={() => onDeleteMember(m.id)}
+                          title="Delete"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>

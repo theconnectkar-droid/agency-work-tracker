@@ -8,7 +8,9 @@ import {
   Image as ImageIcon,
   Clapperboard,
   Trash2,
-  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Zap,
 } from "lucide-react";
 import {
   CATEGORY_META,
@@ -32,6 +34,7 @@ interface WorkEntryPanelProps {
 }
 
 const CATEGORIES: WorkCategory[] = ["video", "graphic", "reel"];
+const QUICK_COUNTS = [1, 2, 5, 10];
 
 export default function WorkEntryPanel({
   currentUser,
@@ -56,17 +59,12 @@ export default function WorkEntryPanel({
   const [category, setCategory] = useState<WorkCategory>(
     lockedCategory ?? "video"
   );
-  const [count, setCount] = useState<number>(1);
+  const [customCount, setCustomCount] = useState<number>(1);
+  const [platform, setPlatform] = useState<Platform>("Instagram");
+  const [showDetails, setShowDetails] = useState(false);
   const [title, setTitle] = useState("");
   const [notes, setNotes] = useState("");
-  const [platform, setPlatform] = useState<Platform>("Instagram");
   const [postLink, setPostLink] = useState("");
-  const [date, setDate] = useState(selectedDate);
-
-  // Sync date when topbar date changes
-  React.useEffect(() => {
-    setDate(selectedDate);
-  }, [selectedDate]);
 
   const effectiveKind: "created" | "posted" = isAdmin
     ? entryKind
@@ -77,9 +75,8 @@ export default function WorkEntryPanel({
   const effectiveCategory: WorkCategory =
     effectiveKind === "created" && lockedCategory ? lockedCategory : category;
 
-  // Compute today's live numbers for context
-  const dayEntries = entries.filter((e) => e.date === date);
-  const getDayCategoryStats = (cat: WorkCategory) => {
+  const dayEntries = entries.filter((e) => e.date === selectedDate);
+  const getDayStats = (cat: WorkCategory) => {
     const created = dayEntries
       .filter((e) => e.category === cat && e.kind === "created")
       .reduce((s, e) => s + e.count, 0);
@@ -99,13 +96,13 @@ export default function WorkEntryPanel({
     .filter((e) => (isAdmin ? true : e.memberId === currentUser.id))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const safeCount = Math.max(1, Math.floor(Number(count) || 1));
+  const submitEntry = (qty: number) => {
+    const safeCount = Math.max(1, Math.floor(Number(qty) || 1));
+    const catLabel = CATEGORY_META[effectiveCategory].label;
     const defaultTitle =
       effectiveKind === "posted"
-        ? `${safeCount} ${CATEGORY_META[effectiveCategory].label} Posted on ${platform}`
-        : `${safeCount} ${CATEGORY_META[effectiveCategory].label} Created`;
+        ? `${safeCount} ${catLabel} Post Hua (${platform})`
+        : `${safeCount} ${catLabel} Bana`;
 
     onAddEntry({
       kind: effectiveKind,
@@ -118,18 +115,20 @@ export default function WorkEntryPanel({
         effectiveKind === "posted" && postLink.trim()
           ? postLink.trim()
           : undefined,
-      date,
+      date: selectedDate,
       memberId: currentUser.id,
       memberName: currentUser.name,
       memberRole: currentUser.role,
     });
 
-    setCount(1);
     setTitle("");
     setNotes("");
     setPostLink("");
+    setCustomCount(1);
   };
 
+  const activeCatMeta = CATEGORY_META[effectiveCategory];
+  const activeStats = getDayStats(effectiveCategory);
   const roleMeta = ROLE_META[currentUser.role];
 
   return (
@@ -138,13 +137,17 @@ export default function WorkEntryPanel({
         <div>
           <h1 className="section-title">
             {effectiveKind === "posted"
-              ? "Aaj Kitne Post Hue — Posting Entry"
+              ? "Aaj Kitne Post Hue (1-Tap Entry)"
               : lockedCategory
-              ? `${CATEGORY_META[lockedCategory].label} Work Entry`
-              : "Add Work / Posting Entry"}
+              ? `${CATEGORY_META[lockedCategory].label} Bana (1-Tap Entry)`
+              : "Quick Work & Posting Entry"}
           </h1>
-          <p className="section-sub">{roleMeta.description}</p>
+          <p className="section-sub">
+            Bas number par tap karein — entry turant save ho jayegi (
+            {formatReadableDate(selectedDate)}).
+          </p>
         </div>
+
         <span
           className="pill"
           style={{
@@ -154,311 +157,320 @@ export default function WorkEntryPanel({
             fontSize: "0.82rem",
           }}
         >
-          Logged in: {currentUser.name} ({roleMeta.label})
+          {currentUser.name} · {roleMeta.label}
         </span>
       </div>
 
-      {/* Live Ready / Target Strip for quick reference */}
-      <div className="grid-3">
-        {CATEGORIES.map((cat) => {
-          const meta = CATEGORY_META[cat];
-          const s = getDayCategoryStats(cat);
-          const isHighlighted = effectiveCategory === cat;
-          return (
-            <div
-              key={cat}
-              className="kpi-card"
-              style={{
-                borderColor: isHighlighted ? meta.color : "var(--border)",
-                background: isHighlighted ? meta.bg : "var(--surface)",
-              }}
-            >
-              <div className="kpi-label">
-                <span style={{ color: meta.color, fontWeight: 800 }}>
-                  {meta.label} ({formatReadableDate(date)})
-                </span>
-                {cat === "video" ? (
-                  <Video size={16} color={meta.color} />
-                ) : cat === "graphic" ? (
-                  <ImageIcon size={16} color={meta.color} />
-                ) : (
-                  <Clapperboard size={16} color={meta.color} />
-                )}
-              </div>
+      {/* Main 1-Tap Entry Card */}
+      <div className="grid-2" style={{ alignItems: "start" }}>
+        <div className="card stack-md">
+          {/* Admin toggle between Bana vs Post Hua */}
+          {isAdmin && (
+            <div className="segmented" style={{ alignSelf: "flex-start" }}>
+              <button
+                type="button"
+                className={`segmented-btn ${
+                  entryKind === "created" ? "active" : ""
+                }`}
+                onClick={() => setEntryKind("created")}
+              >
+                Bana (Team Work)
+              </button>
+              <button
+                type="button"
+                className={`segmented-btn ${
+                  entryKind === "posted" ? "active" : ""
+                }`}
+                onClick={() => setEntryKind("posted")}
+              >
+                Post Hua (Live)
+              </button>
+            </div>
+          )}
+
+          {/* Category Picker (Posting & Admin can switch; Video/Graphic/Reel locked to their own) */}
+          {(!lockedCategory || effectiveKind === "posted") && (
+            <div className="form-group">
+              <label className="form-label">
+                1. Category Chunein (Video / Graphic / Reel)
+              </label>
               <div
                 style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "baseline",
+                  display: "grid",
+                  gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
                   gap: 8,
                 }}
               >
-                <div>
-                  <span className="mono" style={{ fontSize: "1.25rem", fontWeight: 800 }}>
-                    {s.created}
-                  </span>
-                  <span className="form-hint"> / {s.target} Bana</span>
-                </div>
-                <div>
-                  <span
-                    className="mono"
-                    style={{
-                      fontSize: "1.1rem",
-                      fontWeight: 800,
-                      color: "var(--posting)",
-                    }}
-                  >
-                    {s.posted}
-                  </span>
-                  <span className="form-hint"> Post Hua</span>
-                </div>
-              </div>
-              <div className="kpi-hint">
-                Posting ke liye ready: <strong className="mono">{s.ready}</strong>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      <div className="grid-2" style={{ alignItems: "start" }}>
-        {/* Entry Form */}
-        <div className="card">
-          <form onSubmit={handleSubmit} className="stack-md">
-            {isAdmin && (
-              <div className="form-group">
-                <label className="form-label">Entry Type (Admin)</label>
-                <div className="segmented">
-                  <button
-                    type="button"
-                    className={`segmented-btn ${
-                      entryKind === "created" ? "active" : ""
-                    }`}
-                    onClick={() => setEntryKind("created")}
-                  >
-                    Bana (Team Production)
-                  </button>
-                  <button
-                    type="button"
-                    className={`segmented-btn ${
-                      entryKind === "posted" ? "active" : ""
-                    }`}
-                    onClick={() => setEntryKind("posted")}
-                  >
-                    Post Hua (Published)
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Category selector: locked for video/graphic/reel creators, selectable for posting & admin */}
-            <div className="form-group">
-              <label className="form-label">Work Category</label>
-              {effectiveKind === "created" && lockedCategory ? (
-                <div
-                  className="alert alert-info"
-                  style={{
-                    background: CATEGORY_META[lockedCategory].bg,
-                    color: CATEGORY_META[lockedCategory].color,
-                    borderColor: CATEGORY_META[lockedCategory].border,
-                  }}
-                >
-                  <CheckCircle2 size={16} />
-                  <span>
-                    Aapka role <strong>{ROLE_META[currentUser.role].label}</strong>{" "}
-                    hai — ye entry automatically{" "}
-                    <strong>{CATEGORY_META[lockedCategory].label}</strong> me save
-                    hogi.
-                  </span>
-                </div>
-              ) : (
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
-                  {CATEGORIES.map((cat) => {
-                    const meta = CATEGORY_META[cat];
-                    const active = effectiveCategory === cat;
-                    return (
-                      <button
-                        key={cat}
-                        type="button"
-                        onClick={() => setCategory(cat)}
-                        className="btn"
+                {CATEGORIES.map((cat) => {
+                  const meta = CATEGORY_META[cat];
+                  const st = getDayStats(cat);
+                  const active = effectiveCategory === cat;
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setCategory(cat)}
+                      className="btn"
+                      style={{
+                        flexDirection: "column",
+                        gap: 4,
+                        padding: "12px 8px",
+                        background: active ? meta.bg : "var(--bg)",
+                        color: active ? meta.color : "var(--text)",
+                        borderColor: active ? meta.color : "var(--border)",
+                      }}
+                    >
+                      <span
                         style={{
-                          background: active ? meta.bg : "var(--bg)",
-                          color: active ? meta.color : "var(--text-secondary)",
-                          borderColor: active ? meta.color : "var(--border)",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 5,
                         }}
                       >
+                        {cat === "video" ? (
+                          <Video size={15} />
+                        ) : cat === "graphic" ? (
+                          <ImageIcon size={15} />
+                        ) : (
+                          <Clapperboard size={15} />
+                        )}
                         {meta.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            <div className="grid-2">
-              <div className="form-group">
-                <label htmlFor="entry-count" className="form-label">
-                  {effectiveKind === "posted"
-                    ? "Kitne Post Hue?"
-                    : `Kitne ${CATEGORY_META[effectiveCategory].label} Banaye?`}
-                </label>
-                <div className="stepper">
-                  <button
-                    type="button"
-                    className="stepper-btn"
-                    onClick={() => setCount((c) => Math.max(1, c - 1))}
-                    aria-label="Decrease count"
-                  >
-                    −
-                  </button>
-                  <input
-                    id="entry-count"
-                    type="number"
-                    min={1}
-                    max={500}
-                    className="stepper-input"
-                    value={count}
-                    onChange={(e) =>
-                      setCount(Math.max(1, Number(e.target.value) || 1))
-                    }
-                    required
-                  />
-                  <button
-                    type="button"
-                    className="stepper-btn"
-                    onClick={() => setCount((c) => c + 1)}
-                    aria-label="Increase count"
-                  >
-                    +
-                  </button>
-                </div>
-              </div>
-
-              <div className="form-group">
-                <label htmlFor="entry-date" className="form-label">
-                  Date
-                </label>
-                <input
-                  id="entry-date"
-                  type="date"
-                  className="input"
-                  value={date}
-                  onChange={(e) => setDate(e.target.value)}
-                  required
-                />
+                      </span>
+                      <span
+                        className="mono"
+                        style={{
+                          fontSize: "0.72rem",
+                          color: "var(--text-muted)",
+                        }}
+                      >
+                        {effectiveKind === "posted"
+                          ? `Ready: ${st.ready}`
+                          : `${st.created}/${st.target}`}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
+          )}
 
-            {effectiveKind === "posted" && (
-              <div className="grid-2">
-                <div className="form-group">
-                  <label htmlFor="entry-platform" className="form-label">
-                    Platform (Kahan Post Hua?)
-                  </label>
-                  <select
-                    id="entry-platform"
-                    className="select"
-                    value={platform}
-                    onChange={(e) => setPlatform(e.target.value as Platform)}
-                  >
-                    {PLATFORMS.map((p) => (
-                      <option key={p} value={p}>
-                        {p}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="form-group">
-                  <label htmlFor="entry-link" className="form-label">
-                    Post Link (Optional)
-                  </label>
-                  <input
-                    id="entry-link"
-                    type="url"
-                    className="input"
-                    placeholder="https://instagram.com/..."
-                    value={postLink}
-                    onChange={(e) => setPostLink(e.target.value)}
-                  />
-                </div>
+          {/* Live Status Banner for Active Category */}
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(3, 1fr)",
+              gap: 8,
+              background: activeCatMeta.bg,
+              border: `1px solid ${activeCatMeta.border}`,
+              borderRadius: "var(--radius-md)",
+              padding: "12px 10px",
+              textAlign: "center",
+            }}
+          >
+            <div>
+              <div className="mono" style={{ fontSize: "1.3rem", fontWeight: 800 }}>
+                {activeStats.target}
               </div>
-            )}
+              <div className="form-hint">Aaj Target</div>
+            </div>
+            <div>
+              <div
+                className="mono"
+                style={{
+                  fontSize: "1.3rem",
+                  fontWeight: 800,
+                  color: activeCatMeta.color,
+                }}
+              >
+                {activeStats.created}
+              </div>
+              <div className="form-hint">Bana</div>
+            </div>
+            <div>
+              <div
+                className="mono"
+                style={{
+                  fontSize: "1.3rem",
+                  fontWeight: 800,
+                  color: "var(--posting)",
+                }}
+              >
+                {activeStats.posted}
+              </div>
+              <div className="form-hint">Post Hua</div>
+            </div>
+          </div>
 
+          {/* Platform Quick Chips (only for Posting) */}
+          {effectiveKind === "posted" && (
             <div className="form-group">
-              <label htmlFor="entry-title" className="form-label">
-                Work / Post Title
-              </label>
+              <label className="form-label">2. Kahan Post Hua?</label>
+              <div className="chip-row">
+                {PLATFORMS.map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    className={`chip-btn ${platform === p ? "active" : ""}`}
+                    onClick={() => setPlatform(p)}
+                  >
+                    {p}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* BIG 1-TAP BUTTONS */}
+          <div className="form-group">
+            <label className="form-label" style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <Zap size={15} color="var(--accent)" />
+              {effectiveKind === "posted"
+                ? `Kitne ${activeCatMeta.label} Post Hue? (Tap karein)`
+                : `Kitne ${activeCatMeta.label} Banaye? (Tap karein)`}
+            </label>
+            <div className="quick-tap-grid">
+              {QUICK_COUNTS.map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  className={`quick-tap-btn ${
+                    effectiveKind === "posted" ? "posting" : ""
+                  }`}
+                  onClick={() => submitEntry(n)}
+                >
+                  +{n}
+                  <span>
+                    {effectiveKind === "posted" ? "Post Hua" : "Bana"}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Custom Number Row */}
+          <div
+            style={{
+              display: "flex",
+              gap: 10,
+              alignItems: "center",
+              flexWrap: "wrap",
+              paddingTop: 6,
+              borderTop: "1px dashed var(--border)",
+            }}
+          >
+            <div className="stepper">
+              <button
+                type="button"
+                className="stepper-btn"
+                onClick={() => setCustomCount((c) => Math.max(1, c - 1))}
+                aria-label="Decrease"
+              >
+                −
+              </button>
               <input
-                id="entry-title"
-                type="text"
-                className="input"
-                placeholder={
-                  effectiveKind === "posted"
-                    ? "e.g. Evening Cultural Program Reels Live"
-                    : "e.g. Gate Entry Promo Video / Food Stall Graphic"
+                type="number"
+                min={1}
+                max={500}
+                className="stepper-input"
+                value={customCount}
+                onChange={(e) =>
+                  setCustomCount(Math.max(1, Number(e.target.value) || 1))
                 }
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
+                aria-label="Custom count"
               />
-            </div>
-
-            <div className="form-group">
-              <label htmlFor="entry-notes" className="form-label">
-                Notes (Optional)
-              </label>
-              <textarea
-                id="entry-notes"
-                className="textarea"
-                placeholder="Drive folder link, timing, ya koi remark..."
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-              />
+              <button
+                type="button"
+                className="stepper-btn"
+                onClick={() => setCustomCount((c) => c + 1)}
+                aria-label="Increase"
+              >
+                +
+              </button>
             </div>
 
             <button
               id="submit-work-entry-btn"
-              type="submit"
+              type="button"
+              onClick={() => submitEntry(customCount)}
               className={
                 effectiveKind === "posted"
-                  ? "btn btn-posting btn-full"
-                  : "btn btn-primary btn-full"
+                  ? "btn btn-posting"
+                  : "btn btn-primary"
               }
+              style={{ flex: 1, minHeight: 44 }}
             >
               {effectiveKind === "posted" ? (
                 <>
-                  <Send size={17} />
-                  Post Hua Entry Save Karein (+{count}{" "}
-                  {CATEGORY_META[effectiveCategory].label})
+                  <Send size={16} /> +{customCount} {activeCatMeta.label} Post
+                  Hua Save
                 </>
               ) : (
                 <>
-                  <PlusCircle size={17} />
-                  Work Entry Save Karein (+{count}{" "}
-                  {CATEGORY_META[effectiveCategory].label})
+                  <PlusCircle size={16} /> +{customCount} {activeCatMeta.label}{" "}
+                  Bana Save
                 </>
               )}
             </button>
-          </form>
+          </div>
+
+          {/* Collapsible Optional Note / Title / Link */}
+          <div>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => setShowDetails((prev) => !prev)}
+            >
+              {showDetails ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+              {showDetails
+                ? "Optional details chhupayein"
+                : "Title / Note / Link add karna hai? (Optional)"}
+            </button>
+
+            {showDetails && (
+              <div className="stack-md" style={{ marginTop: 10 }}>
+                <input
+                  type="text"
+                  className="input"
+                  placeholder="Title (e.g. Gate Entry Reel / Food Zone Video)"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                />
+                {effectiveKind === "posted" && (
+                  <input
+                    type="url"
+                    className="input"
+                    placeholder="Post Link (https://instagram.com/...)"
+                    value={postLink}
+                    onChange={(e) => setPostLink(e.target.value)}
+                  />
+                )}
+                <input
+                  type="text"
+                  className="input"
+                  placeholder="Short note (optional)..."
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                />
+              </div>
+            )}
+          </div>
         </div>
 
-        {/* Today's Submitted Entries List */}
+        {/* Today's Entries (with 1-tap Undo/Delete) */}
         <div className="card">
           <div style={{ marginBottom: 14 }}>
             <h2 style={{ fontSize: "1.05rem", fontWeight: 800 }}>
-              {isAdmin ? "All Entries" : "Aapki Entries"} (
-              {formatReadableDate(date)})
+              {isAdmin ? "Aaj Ki Sabhi Entries" : "Aapki Aaj Ki Entries"} (
+              {myDayEntries.length})
             </h2>
             <p className="form-hint">
-              Total {myDayEntries.length} entries logged on this date.
+              Galti se extra add ho gaya? Trash icon dabakar turant hata dein.
             </p>
           </div>
 
           {myDayEntries.length === 0 ? (
             <div className="empty-state">
-              Is date par abhi koi entry add nahi hui hai. Left form se apni
-              entry add karein.
+              Abhi koi entry nahi hai. Left me +1 / +2 / +5 par tap karein!
             </div>
           ) : (
             <div className="feed-list">
@@ -494,11 +506,6 @@ export default function WorkEntryPanel({
                           <span>{entry.memberName}</span>
                           {entry.platform && <span>· {entry.platform}</span>}
                         </div>
-                        {entry.notes && (
-                          <div className="form-hint" style={{ marginTop: 4 }}>
-                            {entry.notes}
-                          </div>
-                        )}
                       </div>
                     </div>
 
@@ -506,7 +513,7 @@ export default function WorkEntryPanel({
                       type="button"
                       className="btn btn-ghost btn-sm"
                       onClick={() => onDeleteEntry(entry.id)}
-                      title="Delete entry"
+                      title="Undo / Delete"
                     >
                       <Trash2 size={15} />
                     </button>
