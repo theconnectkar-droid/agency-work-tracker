@@ -15,11 +15,14 @@ import {
   Wand2,
   MessageCircle,
   ShieldCheck,
+  Plus,
 } from "lucide-react";
-import { ROLE_META, TeamMember, UserRole } from "@/types/tracker";
+import { ROLE_META, TeamMember, UserRole, WorkEntry } from "@/types/tracker";
 
 interface TeamPanelProps {
   team: TeamMember[];
+  entries: WorkEntry[];
+  selectedDate: string;
   currentUser: TeamMember;
   onAddMember: (member: Omit<TeamMember, "id" | "createdAt">) => void;
   onUpdateMember: (
@@ -28,6 +31,7 @@ interface TeamPanelProps {
   ) => void;
   onToggleActive: (id: string) => void;
   onDeleteMember: (id: string) => void;
+  onOpenMemberLog: (member: TeamMember) => void;
   onCopySuccess: (msg: string) => void;
 }
 
@@ -35,11 +39,14 @@ const ROLES: UserRole[] = ["video", "graphic", "reel", "posting", "admin"];
 
 export default function TeamPanel({
   team,
+  entries,
+  selectedDate,
   currentUser,
   onAddMember,
   onUpdateMember,
   onToggleActive,
   onDeleteMember,
+  onOpenMemberLog,
   onCopySuccess,
 }: TeamPanelProps) {
   const isAdmin = currentUser.role === "admin";
@@ -48,6 +55,7 @@ export default function TeamPanel({
   const [loginId, setLoginId] = useState("");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<UserRole>("video");
+  const [dailyTarget, setDailyTarget] = useState<number>(5);
   const [phone, setPhone] = useState("");
   const [canManageTeam, setCanManageTeam] = useState(false);
   const [error, setError] = useState("");
@@ -59,10 +67,13 @@ export default function TeamPanel({
     loginId: string;
     password: string;
     role: UserRole;
+    dailyTarget: number;
     phone: string;
     canManageTeam: boolean;
   } | null>(null);
   const [editError, setEditError] = useState("");
+
+  const todayEntries = entries.filter((e) => e.date === selectedDate);
 
   const autoGenerateCreds = () => {
     const baseName = name
@@ -110,6 +121,7 @@ export default function TeamPanel({
       loginId: cleanId,
       password: password.trim(),
       role: !isAdmin && role === "admin" ? "video" : role,
+      dailyTarget: Math.max(0, Math.floor(Number(dailyTarget) || 0)),
       phone: phone.trim() || undefined,
       canManageTeam: role === "admin" ? true : canManageTeam,
       active: true,
@@ -118,6 +130,7 @@ export default function TeamPanel({
     setName("");
     setLoginId("");
     setPassword("");
+    setDailyTarget(5);
     setPhone("");
     setCanManageTeam(false);
   };
@@ -130,6 +143,7 @@ export default function TeamPanel({
       loginId: m.loginId,
       password: m.password,
       role: m.role,
+      dailyTarget: m.dailyTarget ?? 0,
       phone: m.phone ?? "",
       canManageTeam: Boolean(m.canManageTeam || m.role === "admin"),
     });
@@ -153,7 +167,9 @@ export default function TeamPanel({
       (m) => m.id !== id && m.loginId.toLowerCase() === cleanId
     );
     if (duplicate) {
-      setEditError(`Login ID "${cleanId}" is already assigned to another member.`);
+      setEditError(
+        `Login ID "${cleanId}" is already assigned to another member.`
+      );
       return;
     }
 
@@ -162,6 +178,7 @@ export default function TeamPanel({
       loginId: cleanId,
       password: editForm.password.trim(),
       role: editForm.role,
+      dailyTarget: Math.max(0, Math.floor(Number(editForm.dailyTarget) || 0)),
       phone: editForm.phone.trim() || undefined,
       canManageTeam:
         editForm.role === "admin" ? true : editForm.canManageTeam,
@@ -180,7 +197,7 @@ export default function TeamPanel({
       typeof window !== "undefined"
         ? window.location.origin + window.location.pathname
         : "https://theconnectkar-droid.github.io/mela-work-tracker/";
-    return `Mela Work Tracker Login\nLink: ${appUrl}\nName: ${m.name}\nRole: ${ROLE_META[m.role].label}\nLogin ID: ${m.loginId}\nPassword: ${m.password}`;
+    return `Mela Work Tracker Login\nLink: ${appUrl}\nName: ${m.name}\nRole: ${ROLE_META[m.role].label}\nDaily Target: ${m.dailyTarget ?? 0}\nLogin ID: ${m.loginId}\nPassword: ${m.password}`;
   };
 
   const copyCredentials = async (m: TeamMember) => {
@@ -213,10 +230,10 @@ export default function TeamPanel({
     <div className="stack-lg">
       <div className="section-header">
         <div>
-          <h1 className="section-title">Team & Login Credentials</h1>
+          <h1 className="section-title">Team, Tasks & Login Credentials</h1>
           <p className="section-sub">
-            Create team Login IDs & Passwords, update credentials anytime, and
-            share them on WhatsApp in one click.
+            Assign daily tasks, create Login IDs & Passwords, and log work
+            directly inside any team member.
           </p>
         </div>
       </div>
@@ -255,19 +272,38 @@ export default function TeamPanel({
               </div>
             )}
 
-            <div className="form-group">
-              <label htmlFor="member-name" className="form-label">
-                Member Name
-              </label>
-              <input
-                id="member-name"
-                type="text"
-                className="input"
-                placeholder="e.g. Rohit (Video)"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                required
-              />
+            <div className="grid-2">
+              <div className="form-group">
+                <label htmlFor="member-name" className="form-label">
+                  Member Name
+                </label>
+                <input
+                  id="member-name"
+                  type="text"
+                  className="input"
+                  placeholder="e.g. Rohit (Video)"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="form-group">
+                <label htmlFor="member-daily-target" className="form-label">
+                  Daily Task Target
+                </label>
+                <input
+                  id="member-daily-target"
+                  type="number"
+                  min={0}
+                  className="input mono"
+                  placeholder="e.g. 5"
+                  value={dailyTarget}
+                  onChange={(e) =>
+                    setDailyTarget(Math.max(0, Number(e.target.value) || 0))
+                  }
+                />
+              </div>
             </div>
 
             <div className="form-group">
@@ -283,7 +319,7 @@ export default function TeamPanel({
                       className="btn btn-sm"
                       onClick={() => setRole(r)}
                       style={{
-                        background: active ? meta.color : "var(--bg)",
+                        background: active ? meta.color : "var(--bg-canvas)",
                         color: active ? "#fff" : "var(--text)",
                         borderColor: active
                           ? meta.color
@@ -381,8 +417,8 @@ export default function TeamPanel({
               All Team Members ({team.length})
             </h2>
             <p className="form-hint">
-              Click Edit ID/Pass to update credentials, or WhatsApp to share
-              instantly.
+              Click Log Work to enter updates inside any member, or Edit ID/Pass
+              to update their daily task target & credentials.
             </p>
           </div>
 
@@ -395,6 +431,12 @@ export default function TeamPanel({
                 m.role === "admin" && m.active && activeAdminCount <= 1;
               const isSelf = m.id === currentUser.id;
               const canEditThisMember = isAdmin || m.role !== "admin";
+
+              const doneToday = todayEntries
+                .filter((e) => e.memberId === m.id)
+                .reduce((s, e) => s + e.count, 0);
+              const assignedToday = m.dailyTarget ?? 0;
+              const remainingToday = Math.max(0, assignedToday - doneToday);
 
               if (isEditing && editForm) {
                 return (
@@ -439,6 +481,25 @@ export default function TeamPanel({
                       </div>
 
                       <div className="form-group">
+                        <label className="form-label">Daily Task Target</label>
+                        <input
+                          type="number"
+                          min={0}
+                          className="input mono"
+                          value={editForm.dailyTarget}
+                          onChange={(e) =>
+                            setEditForm({
+                              ...editForm,
+                              dailyTarget: Math.max(
+                                0,
+                                Number(e.target.value) || 0
+                              ),
+                            })
+                          }
+                        />
+                      </div>
+
+                      <div className="form-group">
                         <label className="form-label">Role</label>
                         <select
                           className="select"
@@ -457,6 +518,18 @@ export default function TeamPanel({
                             </option>
                           ))}
                         </select>
+                      </div>
+
+                      <div className="form-group">
+                        <label className="form-label">WhatsApp Phone</label>
+                        <input
+                          type="tel"
+                          className="input"
+                          value={editForm.phone}
+                          onChange={(e) =>
+                            setEditForm({ ...editForm, phone: e.target.value })
+                          }
+                        />
                       </div>
 
                       <div className="form-group">
@@ -488,18 +561,6 @@ export default function TeamPanel({
                           }
                         />
                       </div>
-                    </div>
-
-                    <div className="form-group">
-                      <label className="form-label">WhatsApp Phone</label>
-                      <input
-                        type="tel"
-                        className="input"
-                        value={editForm.phone}
-                        onChange={(e) =>
-                          setEditForm({ ...editForm, phone: e.target.value })
-                        }
-                      />
                     </div>
 
                     {isAdmin && editForm.role !== "admin" && (
@@ -573,6 +634,24 @@ export default function TeamPanel({
                         >
                           {roleMeta.label}
                         </span>
+                        {m.role !== "admin" && (
+                          <span
+                            className="pill mono"
+                            style={{
+                              background:
+                                remainingToday > 0
+                                  ? "var(--pink-soft)"
+                                  : "var(--posting-bg)",
+                              color:
+                                remainingToday > 0
+                                  ? "var(--pink)"
+                                  : "var(--posting)",
+                            }}
+                          >
+                            {doneToday}/{assignedToday} Done · {remainingToday}{" "}
+                            Left
+                          </span>
+                        )}
                         {(m.canManageTeam || m.role === "admin") && (
                           <span
                             className="pill"
@@ -601,7 +680,7 @@ export default function TeamPanel({
                     <div
                       className="mono"
                       style={{
-                        background: "var(--bg)",
+                        background: "rgba(244, 241, 250, 0.8)",
                         border: "1px solid var(--border)",
                         borderRadius: "var(--radius-sm)",
                         padding: "6px 10px",
@@ -647,6 +726,15 @@ export default function TeamPanel({
                       width: "100%",
                     }}
                   >
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        onClick={() => onOpenMemberLog(m)}
+                      >
+                        <Plus size={13} /> Log Work
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="btn btn-whatsapp btn-sm"
@@ -667,7 +755,7 @@ export default function TeamPanel({
                         className="btn btn-secondary btn-sm"
                         onClick={() => startEdit(m)}
                       >
-                        <Pencil size={13} /> Edit ID/Pass
+                        <Pencil size={13} /> Edit
                       </button>
                     )}
                     {canEditThisMember && !isLastAdmin && !isSelf && (
