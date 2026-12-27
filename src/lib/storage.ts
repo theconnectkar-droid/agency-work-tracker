@@ -202,6 +202,7 @@ export function createInitialState(): TrackerState {
         video: { daily: 5, weekly: 30, monthly: 120, total: 360 },
         graphic: { daily: 12, weekly: 72, monthly: 280, total: 840 },
         reel: { daily: 8, weekly: 48, monthly: 190, total: 570 },
+        ads: { daily: 4, weekly: 24, monthly: 100, total: 300 },
       },
     },
     clients: [
@@ -412,6 +413,14 @@ export function normalizeState(parsed: TrackerState): TrackerState {
             total: oldT?.total ?? daily * 60,
           };
         });
+
+  const hasAds = categories.some((c) => c.id === "ads");
+  if (!hasAds) {
+    const defaultAds = DEFAULT_CATEGORIES.find((c) => c.id === "ads");
+    if (defaultAds) {
+      categories = [...categories, { ...defaultAds }];
+    }
+  }
 
   const targets: Record<
     string,

@@ -5,6 +5,7 @@ import {
   Video,
   Image as ImageIcon,
   Clapperboard,
+  Megaphone,
   Layers,
   Send,
   UserPlus,
@@ -69,6 +70,7 @@ function CategoryIcon({
   if (categoryId === "video") return <Video size={size} />;
   if (categoryId === "graphic") return <ImageIcon size={size} />;
   if (categoryId === "reel") return <Clapperboard size={size} />;
+  if (categoryId === "ads") return <Megaphone size={size} />;
   return <Layers size={size} />;
 }
 

@@ -1,6 +1,13 @@
-export type WorkCategory = string; // e.g. "video", "graphic", "reel", or custom category IDs
+export type WorkCategory = string; // e.g. "video", "graphic", "reel", "ads", or custom category IDs
 
-export type UserRole = "admin" | "video" | "graphic" | "reel" | "posting" | "creator";
+export type UserRole =
+  | "admin"
+  | "video"
+  | "graphic"
+  | "reel"
+  | "ads"
+  | "posting"
+  | "creator";
 
 export type ApprovalStatus = "pending" | "approved" | "revision";
 
@@ -137,6 +144,18 @@ export const DEFAULT_CATEGORIES: WorkCategoryConfig[] = [
     monthly: 190,
     total: 570,
   },
+  {
+    id: "ads",
+    label: "Ads",
+    subtitle: "Meta & Google Ad Creatives",
+    color: "#2563EB",
+    bg: "rgba(37, 99, 235, 0.12)",
+    border: "rgba(37, 99, 235, 0.28)",
+    daily: 4,
+    weekly: 24,
+    monthly: 100,
+    total: 300,
+  },
 ];
 
 export const CATEGORY_COLOR_PRESETS = [
@@ -236,6 +255,13 @@ export const ROLE_META: Record<
     description: "Logs completed reels and short-form videos",
     color: "#FF4D82",
     bg: "rgba(255, 77, 130, 0.14)",
+  },
+  ads: {
+    label: "Ads Team",
+    shortLabel: "Ads",
+    description: "Logs Meta, Google, and performance ad creatives",
+    color: "#2563EB",
+    bg: "rgba(37, 99, 235, 0.12)",
   },
   creator: {
     label: "Content Creator",

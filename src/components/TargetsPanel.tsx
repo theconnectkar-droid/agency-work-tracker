@@ -6,6 +6,7 @@ import {
   Video,
   Image as ImageIcon,
   Clapperboard,
+  Megaphone,
   Layers,
   Plus,
   Trash2,
@@ -209,7 +210,10 @@ export default function TargetsPanel({
         <div className="grid-3">
           {form.categories.map((cat) => {
             const isCore =
-              cat.id === "video" || cat.id === "graphic" || cat.id === "reel";
+              cat.id === "video" ||
+              cat.id === "graphic" ||
+              cat.id === "reel" ||
+              cat.id === "ads";
             const currentVal =
               inputMode === "daily" ? cat.daily : cat.monthly;
 
@@ -238,6 +242,8 @@ export default function TargetsPanel({
                         <ImageIcon size={20} />
                       ) : cat.id === "reel" ? (
                         <Clapperboard size={20} />
+                      ) : cat.id === "ads" ? (
+                        <Megaphone size={20} />
                       ) : (
                         <Layers size={20} />
                       )}

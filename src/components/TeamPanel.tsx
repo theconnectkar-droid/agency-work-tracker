@@ -39,6 +39,7 @@ const ROLES: UserRole[] = [
   "video",
   "graphic",
   "reel",
+  "ads",
   "creator",
   "posting",
   "admin",

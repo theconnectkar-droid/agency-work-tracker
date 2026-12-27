@@ -58,7 +58,8 @@ export default function WorkEntryPanel({
   const lockedCategory: WorkCategory | null =
     currentUser.role === "video" ||
     currentUser.role === "graphic" ||
-    currentUser.role === "reel"
+    currentUser.role === "reel" ||
+    currentUser.role === "ads"
       ? currentUser.role
       : null;
 

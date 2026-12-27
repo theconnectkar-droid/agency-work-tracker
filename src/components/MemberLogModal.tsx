@@ -53,7 +53,8 @@ export default function MemberLogModal({
   const lockedCategory: WorkCategory | null =
     member.role === "video" ||
     member.role === "graphic" ||
-    member.role === "reel"
+    member.role === "reel" ||
+    member.role === "ads"
       ? member.role
       : null;
 
