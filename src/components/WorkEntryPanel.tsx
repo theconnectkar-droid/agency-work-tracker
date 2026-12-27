@@ -11,6 +11,9 @@ import {
   ChevronDown,
   ChevronUp,
   Zap,
+  AlertOctagon,
+  AlertTriangle,
+  CheckCircle2,
 } from "lucide-react";
 import {
   CATEGORY_META,
@@ -22,7 +25,7 @@ import {
   WorkCategory,
   WorkEntry,
 } from "@/types/tracker";
-import { formatReadableDate } from "@/lib/storage";
+import { formatReadableDate, getDeadlineStatus } from "@/lib/storage";
 
 interface WorkEntryPanelProps {
   currentUser: TeamMember;
@@ -130,9 +133,66 @@ export default function WorkEntryPanel({
   const activeCatMeta = CATEGORY_META[effectiveCategory];
   const activeStats = getDayStats(effectiveCategory);
   const roleMeta = ROLE_META[currentUser.role];
+  const deadlineInfo = getDeadlineStatus(selectedDate, settings.dailyDeadline);
+
+  const myDoneToday = dayEntries
+    .filter((e) => e.memberId === currentUser.id)
+    .reduce((s, e) => s + e.count, 0);
+  const myAssigned =
+    currentUser.dailyTarget && currentUser.dailyTarget > 0
+      ? currentUser.dailyTarget
+      : isPosting
+      ? settings.targets.video.daily +
+        settings.targets.graphic.daily +
+        settings.targets.reel.daily
+      : lockedCategory
+      ? settings.targets[lockedCategory].daily
+      : 0;
+  const myRemaining = Math.max(0, myAssigned - myDoneToday);
 
   return (
     <div className="stack-lg">
+      {!isAdmin && myAssigned > 0 && (
+        <div
+          className={`deadline-banner ${
+            myRemaining === 0
+              ? "success"
+              : deadlineInfo.isOverdue
+              ? "error"
+              : "warning"
+          }`}
+          role={myRemaining > 0 ? "alert" : "status"}
+        >
+          <div className="deadline-banner-left">
+            <div className="deadline-icon-box">
+              {myRemaining === 0 ? (
+                <CheckCircle2 size={20} color="#059669" />
+              ) : deadlineInfo.isOverdue ? (
+                <AlertOctagon size={20} color="#dc2626" />
+              ) : (
+                <AlertTriangle size={20} color="#d97706" />
+              )}
+            </div>
+            <div>
+              <div style={{ fontWeight: 800, fontSize: "0.94rem" }}>
+                {myRemaining === 0
+                  ? "Daily Target Achieved!"
+                  : deadlineInfo.isOverdue
+                  ? `Target Not Achieved — Deadline Missed (${myRemaining} Left)`
+                  : `Target Pending — ${myRemaining} Tasks Left Today`}
+              </div>
+              <div style={{ fontSize: "0.82rem", opacity: 0.92 }}>
+                Progress:{" "}
+                <strong className="mono">
+                  {myDoneToday}/{myAssigned}
+                </strong>{" "}
+                · {deadlineInfo.timeRemainingLabel}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="section-header">
         <div>
           <h1 className="section-title">

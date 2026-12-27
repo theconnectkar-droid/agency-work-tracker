@@ -36,6 +36,90 @@ export function generateId(prefix: string): string {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 }
 
+export function formatDeadlineTime(hhmm?: string): string {
+  const [hStr, mStr] = (hhmm || "20:00").split(":");
+  const h = Number(hStr);
+  const m = Number(mStr);
+  if (Number.isNaN(h) || Number.isNaN(m)) return "8:00 PM";
+  const period = h >= 12 ? "PM" : "AM";
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:${String(m).padStart(2, "0")} ${period}`;
+}
+
+export function getDeadlineStatus(
+  selectedDate: string,
+  dailyDeadline?: string
+): {
+  isOverdue: boolean;
+  isPastDate: boolean;
+  isFutureDate: boolean;
+  timeRemainingLabel: string;
+  formattedDeadline: string;
+} {
+  const today = getTodayISO();
+  const formattedDeadline = formatDeadlineTime(dailyDeadline);
+
+  if (selectedDate < today) {
+    return {
+      isOverdue: true,
+      isPastDate: true,
+      isFutureDate: false,
+      timeRemainingLabel: "Past date — deadline passed",
+      formattedDeadline,
+    };
+  }
+
+  if (selectedDate > today) {
+    return {
+      isOverdue: false,
+      isPastDate: false,
+      isFutureDate: true,
+      timeRemainingLabel: `Upcoming — due ${formattedDeadline}`,
+      formattedDeadline,
+    };
+  }
+
+  const now = new Date();
+  const [hStr, mStr] = (dailyDeadline || "20:00").split(":");
+  const deadline = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate(),
+    Number(hStr) || 20,
+    Number(mStr) || 0,
+    0
+  );
+
+  const diffMs = deadline.getTime() - now.getTime();
+  if (diffMs <= 0) {
+    const overdueMins = Math.floor(Math.abs(diffMs) / 60000);
+    const hrs = Math.floor(overdueMins / 60);
+    const mins = overdueMins % 60;
+    return {
+      isOverdue: true,
+      isPastDate: false,
+      isFutureDate: false,
+      timeRemainingLabel:
+        hrs > 0
+          ? `Overdue by ${hrs}h ${mins}m`
+          : `Overdue by ${Math.max(1, mins)}m`,
+      formattedDeadline,
+    };
+  }
+
+  const leftMins = Math.ceil(diffMs / 60000);
+  const hrs = Math.floor(leftMins / 60);
+  const mins = leftMins % 60;
+  return {
+    isOverdue: false,
+    isPastDate: false,
+    isFutureDate: false,
+    timeRemainingLabel:
+      hrs > 0 ? `${hrs}h ${mins}m left until ${formattedDeadline}` : `${mins}m left until ${formattedDeadline}`,
+    formattedDeadline,
+  };
+}
+
 export function createInitialState(): TrackerState {
   const today = getTodayISO();
   const yesterday = getOffsetDateISO(-1);
@@ -47,6 +131,7 @@ export function createInitialState(): TrackerState {
       location: "Main Mela Ground",
       startDate: yesterday,
       endDate,
+      dailyDeadline: "20:00",
       targets: {
         video: { daily: 5, total: 50 },
         graphic: { daily: 12, total: 120 },

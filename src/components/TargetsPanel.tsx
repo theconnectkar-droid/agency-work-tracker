@@ -122,6 +122,24 @@ export default function TargetsPanel({
                 }
               />
             </div>
+
+            <div className="form-group">
+              <label htmlFor="mela-deadline" className="form-label">
+                Daily Target Deadline Time
+              </label>
+              <input
+                id="mela-deadline"
+                type="time"
+                className="input mono"
+                value={form.dailyDeadline || "20:00"}
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, dailyDeadline: e.target.value }))
+                }
+              />
+              <span className="form-hint">
+                Shows overdue error alerts if daily targets are missed after this time.
+              </span>
+            </div>
           </div>
         </div>
 

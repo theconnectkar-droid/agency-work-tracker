@@ -38,6 +38,7 @@ export interface MelaSettings {
   location: string;
   startDate: string;
   endDate: string;
+  dailyDeadline?: string; // HH:MM (24h), e.g. "20:00"
   targets: WorkTargets;
 }
 
