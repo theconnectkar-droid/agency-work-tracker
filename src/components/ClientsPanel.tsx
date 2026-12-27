@@ -33,7 +33,7 @@ import {
   getWeekRange,
 } from "@/lib/storage";
 
-type ClientScope = "daily" | "weekly" | "monthly" | "overall";
+type ClientScope = "daily" | "weekly" | "monthly";
 
 interface ClientsPanelProps {
   clients: ClientItem[];
@@ -64,21 +64,17 @@ export default function ClientsPanel({
   onUpdateApproval,
   onDeleteEntry,
 }: ClientsPanelProps) {
-  const [scope, setScope] = useState<ClientScope>("daily");
+  const [scope, setScope] = useState<ClientScope>("monthly");
 
-  // Add client form
+  // Add client form — ONLY 1 target input (Monthly), Daily & Weekly auto-calculate!
   const [name, setName] = useState("");
-  const [dailyTarget, setDailyTarget] = useState<number>(6);
-  const [weeklyTarget, setWeeklyTarget] = useState<number>(36);
-  const [monthlyTarget, setMonthlyTarget] = useState<number>(150);
+  const [monthlyTarget, setMonthlyTarget] = useState<number>(100);
   const [color, setColor] = useState<string>(CATEGORY_COLOR_PRESETS[0].color);
 
   // Edit client state
   const [editingClientId, setEditingClientId] = useState<string | null>(null);
   const [editClientForm, setEditClientForm] = useState<{
     name: string;
-    dailyTarget: number;
-    weeklyTarget: number;
     monthlyTarget: number;
     color: string;
   } | null>(null);
@@ -103,8 +99,7 @@ export default function ClientsPanel({
     if (scope === "daily") return e.date === selectedDate;
     if (scope === "weekly")
       return e.date >= weekInfo.start && e.date <= weekInfo.end;
-    if (scope === "monthly") return e.date.startsWith(monthInfo.prefix);
-    return true;
+    return e.date.startsWith(monthInfo.prefix);
   };
 
   const scopedEntries = entries.filter(inScope);
@@ -113,50 +108,37 @@ export default function ClientsPanel({
       ? formatReadableDate(selectedDate)
       : scope === "weekly"
       ? `Week (${weekInfo.label})`
-      : scope === "monthly"
-      ? monthInfo.label
-      : "All Time";
+      : monthInfo.label;
 
   const getClientTarget = (c: ClientItem) => {
-    const d = c.dailyTarget ?? Math.max(1, Math.round(c.monthlyTarget / 25));
-    const w = c.weeklyTarget ?? d * 6;
-    if (scope === "daily") return d;
-    if (scope === "weekly") return w;
-    if (scope === "monthly") return c.monthlyTarget;
-    return c.monthlyTarget * 3;
-  };
-
-  const handleDailyChange = (val: number) => {
-    const safe = Math.max(0, Math.floor(val || 0));
-    setDailyTarget(safe);
-    setWeeklyTarget(safe * 6);
-    setMonthlyTarget(safe * 25);
+    const monthly = c.monthlyTarget;
+    const weekly = Math.max(1, Math.round(monthly / 4));
+    const daily = Math.max(1, Math.round(monthly / 25));
+    if (scope === "daily") return daily;
+    if (scope === "weekly") return weekly;
+    return monthly;
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
+    const m = Math.max(1, Math.floor(Number(monthlyTarget) || 0));
     onAddClient({
       name: name.trim(),
-      dailyTarget: Math.max(0, Math.floor(Number(dailyTarget) || 0)),
-      weeklyTarget: Math.max(0, Math.floor(Number(weeklyTarget) || 0)),
-      monthlyTarget: Math.max(0, Math.floor(Number(monthlyTarget) || 0)),
+      dailyTarget: Math.max(1, Math.round(m / 25)),
+      weeklyTarget: Math.max(1, Math.round(m / 4)),
+      monthlyTarget: m,
       color,
       active: true,
     });
     setName("");
-    setDailyTarget(6);
-    setWeeklyTarget(36);
-    setMonthlyTarget(150);
+    setMonthlyTarget(100);
   };
 
   const startEdit = (c: ClientItem) => {
-    const d = c.dailyTarget ?? Math.max(1, Math.round(c.monthlyTarget / 25));
     setEditingClientId(c.id);
     setEditClientForm({
       name: c.name,
-      dailyTarget: d,
-      weeklyTarget: c.weeklyTarget ?? d * 6,
       monthlyTarget: c.monthlyTarget,
       color: c.color,
     });
@@ -164,11 +146,12 @@ export default function ClientsPanel({
 
   const saveEdit = (id: string) => {
     if (!editClientForm || !editClientForm.name.trim()) return;
+    const m = Math.max(1, Math.floor(editClientForm.monthlyTarget || 0));
     onUpdateClient(id, {
       name: editClientForm.name.trim(),
-      dailyTarget: Math.max(0, Math.floor(editClientForm.dailyTarget || 0)),
-      weeklyTarget: Math.max(0, Math.floor(editClientForm.weeklyTarget || 0)),
-      monthlyTarget: Math.max(0, Math.floor(editClientForm.monthlyTarget || 0)),
+      dailyTarget: Math.max(1, Math.round(m / 25)),
+      weeklyTarget: Math.max(1, Math.round(m / 4)),
+      monthlyTarget: m,
       color: editClientForm.color,
     });
     setEditingClientId(null);
@@ -238,108 +221,59 @@ export default function ClientsPanel({
         </div>
 
         <div className="segmented" role="tablist" aria-label="Client period">
-          {(["daily", "weekly", "monthly", "overall"] as ClientScope[]).map(
-            (s) => (
-              <button
-                key={s}
-                type="button"
-                className={`segmented-btn ${scope === s ? "active" : ""}`}
-                onClick={() => setScope(s)}
-              >
-                {s === "daily"
-                  ? "Daily"
-                  : s === "weekly"
-                  ? "Weekly"
-                  : s === "monthly"
-                  ? "Monthly"
-                  : "All Time"}
-              </button>
-            )
-          )}
+          {(["daily", "weekly", "monthly"] as ClientScope[]).map((s) => (
+            <button
+              key={s}
+              type="button"
+              className={`segmented-btn ${scope === s ? "active" : ""}`}
+              onClick={() => setScope(s)}
+            >
+              {s === "daily" ? "Daily" : s === "weekly" ? "Weekly" : "Monthly"}
+            </button>
+          ))}
         </div>
       </div>
 
-      {/* Add New Client Card (Admin) */}
+      {/* Add New Client Card (Admin) — 1 Simple Monthly Goal */}
       {isAdmin && (
         <div className="card">
           <h2 style={{ fontSize: "1.02rem", fontWeight: 800, marginBottom: 12 }}>
-            Add New Client / Brand with Daily, Weekly & Monthly Targets
+            Add New Client / Brand
           </h2>
-          <form onSubmit={handleSubmit} className="stack-md">
-            <div className="grid-4">
-              <div className="form-group">
-                <label htmlFor="client-name" className="form-label">
-                  Client Name
-                </label>
-                <input
-                  id="client-name"
-                  type="text"
-                  className="input"
-                  placeholder="e.g. Nike India, Sharma Jewellers"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  required
-                />
-              </div>
-
-              <div className="form-group">
-                <label htmlFor="client-daily" className="form-label">
-                  Daily Target
-                </label>
-                <input
-                  id="client-daily"
-                  type="number"
-                  min={0}
-                  className="input mono"
-                  value={dailyTarget}
-                  onChange={(e) => handleDailyChange(Number(e.target.value))}
-                />
-              </div>
-
-              <div className="form-group">
-                <label htmlFor="client-weekly" className="form-label">
-                  Weekly Target
-                </label>
-                <input
-                  id="client-weekly"
-                  type="number"
-                  min={0}
-                  className="input mono"
-                  value={weeklyTarget}
-                  onChange={(e) =>
-                    setWeeklyTarget(Math.max(0, Number(e.target.value) || 0))
-                  }
-                />
-              </div>
-
-              <div className="form-group">
-                <label htmlFor="client-monthly" className="form-label">
-                  Monthly Target
-                </label>
-                <input
-                  id="client-monthly"
-                  type="number"
-                  min={0}
-                  className="input mono"
-                  value={monthlyTarget}
-                  onChange={(e) =>
-                    setMonthlyTarget(Math.max(0, Number(e.target.value) || 0))
-                  }
-                />
-              </div>
+          <form onSubmit={handleSubmit} className="grid-3" style={{ alignItems: "end" }}>
+            <div className="form-group">
+              <label htmlFor="client-name" className="form-label">
+                Client Name
+              </label>
+              <input
+                id="client-name"
+                type="text"
+                className="input"
+                placeholder="e.g. Nike India, Sharma Jewellers"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                required
+              />
             </div>
 
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: 12,
-                flexWrap: "wrap",
-              }}
-            >
-              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <span className="form-label">Brand Color:</span>
+            <div className="form-group">
+              <label htmlFor="client-monthly" className="form-label">
+                Monthly Goal (Auto: ~{Math.max(1, Math.round(monthlyTarget / 25))}/day · ~{Math.max(1, Math.round(monthlyTarget / 4))}/wk)
+              </label>
+              <input
+                id="client-monthly"
+                type="number"
+                min={1}
+                className="input mono"
+                value={monthlyTarget}
+                onChange={(e) =>
+                  setMonthlyTarget(Math.max(1, Number(e.target.value) || 1))
+                }
+              />
+            </div>
+
+            <div style={{ display: "flex", alignItems: "center", gap: 10, justifyContent: "space-between" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
                 {CATEGORY_COLOR_PRESETS.map((p) => (
                   <button
                     key={p.color}
@@ -347,8 +281,8 @@ export default function ClientsPanel({
                     onClick={() => setColor(p.color)}
                     title={p.name}
                     style={{
-                      width: 24,
-                      height: 24,
+                      width: 22,
+                      height: 22,
                       borderRadius: 999,
                       background: p.color,
                       border:
@@ -423,7 +357,7 @@ export default function ClientsPanel({
                     alignItems: "center",
                   }}
                 >
-                  <strong>Edit Client Targets: {client.name}</strong>
+                  <strong>Edit Client: {client.name}</strong>
                   <button
                     type="button"
                     className="btn btn-ghost btn-sm"
@@ -436,68 +370,35 @@ export default function ClientsPanel({
                   </button>
                 </div>
 
-                <div className="form-group">
-                  <label className="form-label">Client Name</label>
-                  <input
-                    type="text"
-                    className="input"
-                    value={editClientForm.name}
-                    onChange={(e) =>
-                      setEditClientForm({
-                        ...editClientForm,
-                        name: e.target.value,
-                      })
-                    }
-                  />
-                </div>
+                <div className="grid-2">
+                  <div className="form-group">
+                    <label className="form-label">Client Name</label>
+                    <input
+                      type="text"
+                      className="input"
+                      value={editClientForm.name}
+                      onChange={(e) =>
+                        setEditClientForm({
+                          ...editClientForm,
+                          name: e.target.value,
+                        })
+                      }
+                    />
+                  </div>
 
-                <div className="grid-3">
                   <div className="form-group">
-                    <label className="form-label">Daily</label>
+                    <label className="form-label">Monthly Goal</label>
                     <input
                       type="number"
-                      min={0}
-                      className="input mono"
-                      value={editClientForm.dailyTarget}
-                      onChange={(e) =>
-                        setEditClientForm({
-                          ...editClientForm,
-                          dailyTarget: Math.max(0, Number(e.target.value) || 0),
-                        })
-                      }
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label className="form-label">Weekly</label>
-                    <input
-                      type="number"
-                      min={0}
-                      className="input mono"
-                      value={editClientForm.weeklyTarget}
-                      onChange={(e) =>
-                        setEditClientForm({
-                          ...editClientForm,
-                          weeklyTarget: Math.max(
-                            0,
-                            Number(e.target.value) || 0
-                          ),
-                        })
-                      }
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label className="form-label">Monthly</label>
-                    <input
-                      type="number"
-                      min={0}
+                      min={1}
                       className="input mono"
                       value={editClientForm.monthlyTarget}
                       onChange={(e) =>
                         setEditClientForm({
                           ...editClientForm,
                           monthlyTarget: Math.max(
-                            0,
-                            Number(e.target.value) || 0
+                            1,
+                            Number(e.target.value) || 1
                           ),
                         })
                       }
@@ -510,7 +411,7 @@ export default function ClientsPanel({
                   className="btn btn-primary btn-sm"
                   onClick={() => saveEdit(client.id)}
                 >
-                  <Check size={14} /> Save Client Targets
+                  <Check size={14} /> Save Client
                 </button>
               </div>
             );

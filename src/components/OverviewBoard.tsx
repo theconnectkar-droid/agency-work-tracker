@@ -617,24 +617,20 @@ export default function OverviewBoard({
         }}
       >
         <div className="segmented" role="tablist" aria-label="Time period">
-          {(["daily", "weekly", "monthly", "overall"] as TrackerScope[]).map(
-            (s) => (
-              <button
-                key={s}
-                type="button"
-                className={`segmented-btn ${scope === s ? "active" : ""}`}
-                onClick={() => setScope(s)}
-              >
-                {s === "daily"
-                  ? "Daily"
-                  : s === "weekly"
-                  ? "Weekly"
-                  : s === "monthly"
-                  ? "Monthly"
-                  : "All Time"}
-              </button>
-            )
-          )}
+          {(["daily", "weekly", "monthly"] as TrackerScope[]).map((s) => (
+            <button
+              key={s}
+              type="button"
+              className={`segmented-btn ${scope === s ? "active" : ""}`}
+              onClick={() => setScope(s)}
+            >
+              {s === "daily"
+                ? "Daily"
+                : s === "weekly"
+                ? "Weekly"
+                : "Monthly"}
+            </button>
+          ))}
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
