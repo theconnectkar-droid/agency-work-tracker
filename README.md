@@ -1,29 +1,18 @@
-# Mela Work Tracker — ConnectKar
+# Agency Work Tracker — ConnectKar
 
-A Next.js web tool built for **Mela / Event content production & social media posting teams** to track **Video**, **Graphic**, and **Reel** targets, team login IDs/passwords, daily created work, and daily published posts.
+A modern Glassmorphism Next.js web app built for **content & social media agencies** to track Daily, Weekly, and Monthly **Video**, **Graphic**, **Reel**, **Ads**, and custom category targets, **Clients**, **Team Login IDs/Passwords**, **Interactive To-Do Checklists**, **Approvals**, **Attendance**, and **Live Firebase Cloud Sync**.
 
 ## Live URL (GitHub Pages)
-https://theconnectkar-droid.github.io/mela-work-tracker/
+https://theconnectkar-droid.github.io/agency-work-tracker/
 
 ## Key Features
-- **Targets Setup (Admin)**: Set Daily and Overall Mela targets for **Video**, **Graphic**, and **Reel**, plus Mela name, location, and date range.
-- **Team & Login ID/Password Management (Admin)**: Create and manage team members with Login ID, Password, and Role (`admin`, `video`, `graphic`, `reel`, `posting`), plus 1-click Copy Credentials for WhatsApp sharing.
-- **Role-Based Work Entries**:
-  - **Video Team (`video`)** — Logs how many Videos were created.
-  - **Graphic Team (`graphic`)** — Logs how many Graphics/Posts were created.
-  - **Reel Team (`reel`)** — Logs how many Reels were created.
-  - **Posting Team (`posting`)** — Logs **"Aaj Kitne Post Hue"** across Video, Graphic, and Reel with Platform (Instagram, YouTube, Facebook, WhatsApp Status, X) and optional post link.
-- **Live Board**: Side-by-side **Target vs Bana (Created) vs Post Hua (Published) vs Ready to Post (Pending)** for Daily and Overall Mela views, plus Team Performance breakdown.
-- **Reports & Backup Sync**: Filterable reports, Excel-ready CSV export, and JSON Backup/Restore to sync across devices.
-
-## Default Demo Logins
-| Role | Login ID | Password |
-| --- | --- | --- |
-| Admin | `admin` | `admin123` |
-| Video Team | `video1` | `1234` |
-| Graphic Team | `graphic1` | `1234` |
-| Reel Team | `reel1` | `1234` |
-| Posting Team | `posting1` | `1234` |
+- **Targets (Category + Team + Client)**: Assign targets for any **Client + Team Member + Category + Period** (`Daily`, `Weekly`, `Monthly`) and add custom categories.
+- **Daily & Monthly Interactive To-Do Checklist**: Auto-generated clickable checkmark slots from each member's daily targets + custom daily to-dos.
+- **Client-Wise Tracking & Admin Audit Portal**: Per-client Daily/Weekly/Monthly targets, Client × Team contribution breakdown, and Admin **Verify & Log** modal.
+- **Team & Login Credentials**: Create, edit, and share Team Login IDs & Passwords via 1-click WhatsApp share, plus delegated Team Manager permissions.
+- **Deadline & Unmet-Target Alerts**: Live countdown and overdue error alerts for both Admin and Team Members, with an **On Leave** attendance toggle.
+- **Approval / Revision Workflow & WhatsApp Summary**: Approve or request revisions before publishing, and send a 1-click formatted Daily/Weekly/Monthly summary on WhatsApp.
+- **Reports & Live Cloud Sync**: Filterable reports, Excel CSV export, JSON Backup/Restore, and optional live multi-device **Firebase Realtime DB** sync.
 
 ## Local Development
 ```bash

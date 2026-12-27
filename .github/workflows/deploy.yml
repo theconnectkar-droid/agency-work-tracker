@@ -1,4 +1,4 @@
-name: Deploy Mela Work Tracker to GitHub Pages
+name: Deploy Agency Work Tracker to GitHub Pages
 
 on:
   push:

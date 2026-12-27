@@ -204,7 +204,7 @@ export default function TeamPanel({
     const appUrl =
       typeof window !== "undefined"
         ? window.location.origin + window.location.pathname
-        : "https://theconnectkar-droid.github.io/mela-work-tracker/";
+        : "https://theconnectkar-droid.github.io/agency-work-tracker/";
     return `Agency Work Tracker Login\nLink: ${appUrl}\nName: ${m.name}\nRole: ${ROLE_META[m.role].label}\nDaily Target: ${m.dailyTarget ?? 0}\nLogin ID: ${m.loginId}\nPassword: ${m.password}`;
   };
 
