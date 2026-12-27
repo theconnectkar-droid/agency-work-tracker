@@ -254,7 +254,7 @@ export default function MelaTrackerApp() {
           className="card"
           style={{ padding: "28px 36px", textAlign: "center" }}
         >
-          <div style={{ fontWeight: 700 }}>Loading Mela Work Tracker...</div>
+          <div style={{ fontWeight: 700 }}>Loading Agency Work Tracker...</div>
         </div>
       </div>
     );
@@ -383,7 +383,7 @@ export default function MelaTrackerApp() {
                 <Sparkles size={19} />
               </div>
               <div style={{ minWidth: 0 }}>
-                <div className="rail-brand-title">MelaTrack</div>
+                <div className="rail-brand-title">Agency Work Tracker</div>
                 <div className="rail-brand-sub">{state.settings.melaName}</div>
               </div>
             </div>

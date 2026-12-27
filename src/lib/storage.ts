@@ -1,7 +1,9 @@
-import { TrackerState, WorkEntry } from "@/types/tracker";
+import { TrackerState, WorkCategory, WorkEntry } from "@/types/tracker";
 
-export const STORAGE_KEY = "connectkar_mela_work_tracker_v1";
-export const SESSION_KEY = "connectkar_mela_work_session_v1";
+export const STORAGE_KEY = "connectkar_agency_work_tracker_v1";
+export const LEGACY_STORAGE_KEY = "connectkar_mela_work_tracker_v1";
+export const SESSION_KEY = "connectkar_agency_work_session_v1";
+export const LEGACY_SESSION_KEY = "connectkar_mela_work_session_v1";
 
 export function getTodayISO(): string {
   const now = new Date();
@@ -30,6 +32,59 @@ export function formatReadableDate(iso: string): string {
     month: "short",
     year: "numeric",
   });
+}
+
+/** Returns Monday..Sunday ISO range for the week containing `dateISO` */
+export function getWeekRange(dateISO: string): {
+  start: string;
+  end: string;
+  label: string;
+} {
+  const [y, m, d] = dateISO.split("-").map(Number);
+  const dt = new Date(y, (m || 1) - 1, d || 1);
+  const dayOfWeek = dt.getDay(); // 0=Sun..6=Sat
+  const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+
+  const startDt = new Date(dt);
+  startDt.setDate(dt.getDate() + diffToMonday);
+  const endDt = new Date(startDt);
+  endDt.setDate(startDt.getDate() + 6);
+
+  const toISO = (x: Date) =>
+    `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(
+      x.getDate()
+    ).padStart(2, "0")}`;
+
+  const fmtShort = (x: Date) =>
+    x.toLocaleDateString("en-US", { day: "numeric", month: "short" });
+
+  return {
+    start: toISO(startDt),
+    end: toISO(endDt),
+    label: `${fmtShort(startDt)} – ${fmtShort(endDt)}`,
+  };
+}
+
+/** Returns YYYY-MM prefix and readable Month Year label for `dateISO` */
+export function getMonthInfo(dateISO: string): {
+  prefix: string;
+  label: string;
+  daysInMonth: number;
+  year: number;
+  monthIndex: number;
+} {
+  const [y, m] = dateISO.split("-").map(Number);
+  const year = y || new Date().getFullYear();
+  const monthIndex = (m || 1) - 1;
+  const dt = new Date(year, monthIndex, 1);
+  const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+  return {
+    prefix: `${year}-${String(monthIndex + 1).padStart(2, "0")}`,
+    label: dt.toLocaleDateString("en-US", { month: "long", year: "numeric" }),
+    daysInMonth,
+    year,
+    monthIndex,
+  };
 }
 
 export function generateId(prefix: string): string {
@@ -115,7 +170,9 @@ export function getDeadlineStatus(
     isPastDate: false,
     isFutureDate: false,
     timeRemainingLabel:
-      hrs > 0 ? `${hrs}h ${mins}m left until ${formattedDeadline}` : `${mins}m left until ${formattedDeadline}`,
+      hrs > 0
+        ? `${hrs}h ${mins}m left until ${formattedDeadline}`
+        : `${mins}m left until ${formattedDeadline}`,
     formattedDeadline,
   };
 }
@@ -123,25 +180,25 @@ export function getDeadlineStatus(
 export function createInitialState(): TrackerState {
   const today = getTodayISO();
   const yesterday = getOffsetDateISO(-1);
-  const endDate = getOffsetDateISO(10);
+  const endDate = getOffsetDateISO(30);
 
   return {
     settings: {
-      melaName: "ConnectKar Mela 2026",
-      location: "Main Mela Ground",
+      melaName: "ConnectKar Agency",
+      location: "Agency HQ",
       startDate: yesterday,
       endDate,
       dailyDeadline: "20:00",
       targets: {
-        video: { daily: 5, total: 50 },
-        graphic: { daily: 12, total: 120 },
-        reel: { daily: 8, total: 80 },
+        video: { daily: 5, weekly: 30, monthly: 120, total: 360 },
+        graphic: { daily: 12, weekly: 72, monthly: 280, total: 840 },
+        reel: { daily: 8, weekly: 48, monthly: 190, total: 570 },
       },
     },
     team: [
       {
         id: "mem_admin",
-        name: "Mela Admin",
+        name: "Agency Admin",
         loginId: "admin",
         password: "admin123",
         role: "admin",
@@ -201,8 +258,8 @@ export function createInitialState(): TrackerState {
         kind: "created",
         category: "video",
         count: 3,
-        title: "Mela Opening Highlight & Stall Interviews",
-        notes: "HD export ready in Drive folder",
+        title: "Client Promo & Brand Story Videos",
+        notes: "HD export uploaded to shared Drive",
         date: today,
         memberId: "mem_video_1",
         memberName: "Rahul (Video)",
@@ -214,7 +271,7 @@ export function createInitialState(): TrackerState {
         kind: "created",
         category: "graphic",
         count: 8,
-        title: "Daily Event Schedule & Offer Creatives",
+        title: "Campaign Carousels & Offer Creatives",
         notes: "Instagram + WhatsApp sizes ready",
         date: today,
         memberId: "mem_graphic_1",
@@ -227,7 +284,7 @@ export function createInitialState(): TrackerState {
         kind: "created",
         category: "reel",
         count: 5,
-        title: "Crowd Reaction & Food Zone Reels",
+        title: "Trending Product & Behind-the-Scenes Reels",
         notes: "Trending audio added",
         date: today,
         memberId: "mem_reel_1",
@@ -240,7 +297,7 @@ export function createInitialState(): TrackerState {
         kind: "posted",
         category: "video",
         count: 2,
-        title: "Opening Highlight & Main Stage Video Live",
+        title: "Client Brand Video & Testimonial Live",
         platform: "YouTube",
         notes: "Uploaded with thumbnails",
         date: today,
@@ -254,7 +311,7 @@ export function createInitialState(): TrackerState {
         kind: "posted",
         category: "graphic",
         count: 6,
-        title: "Morning Schedule & Sponsor Posts Live",
+        title: "Morning Campaign Posts & Stories Live",
         platform: "Instagram",
         notes: "Stories + Feed posted",
         date: today,
@@ -268,7 +325,7 @@ export function createInitialState(): TrackerState {
         kind: "posted",
         category: "reel",
         count: 4,
-        title: "Food Zone & Crowd Reels Published",
+        title: "Client Reels Published",
         platform: "Instagram",
         notes: "Cross-posted on Facebook",
         date: today,
@@ -281,24 +338,68 @@ export function createInitialState(): TrackerState {
   };
 }
 
+function normalizeState(parsed: TrackerState): TrackerState {
+  const cats: WorkCategory[] = ["video", "graphic", "reel"];
+  const fixedTargets = { ...parsed.settings.targets };
+  for (const cat of cats) {
+    const t = fixedTargets[cat];
+    const daily = t?.daily ?? 5;
+    fixedTargets[cat] = {
+      daily,
+      weekly: t?.weekly ?? daily * 6,
+      monthly: t?.monthly ?? daily * 25,
+      total: t?.total ?? daily * 60,
+    };
+  }
+
+  const name =
+    !parsed.settings.melaName ||
+    parsed.settings.melaName === "ConnectKar Mela 2026"
+      ? "ConnectKar Agency"
+      : parsed.settings.melaName;
+  const location =
+    parsed.settings.location === "Main Mela Ground"
+      ? "Agency HQ"
+      : parsed.settings.location;
+
+  return {
+    ...parsed,
+    settings: {
+      ...parsed.settings,
+      melaName: name,
+      location,
+      dailyDeadline: parsed.settings.dailyDeadline || "20:00",
+      targets: fixedTargets,
+    },
+  };
+}
+
 export function loadTrackerState(): TrackerState {
   if (typeof window === "undefined") {
     return createInitialState();
   }
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw =
+      window.localStorage.getItem(STORAGE_KEY) ||
+      window.localStorage.getItem(LEGACY_STORAGE_KEY);
     if (!raw) {
       const initial = createInitialState();
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(initial));
       return initial;
     }
     const parsed = JSON.parse(raw) as TrackerState;
-    if (!parsed?.settings || !Array.isArray(parsed?.team) || !Array.isArray(parsed?.entries)) {
+    if (
+      !parsed?.settings ||
+      !Array.isArray(parsed?.team) ||
+      !Array.isArray(parsed?.entries)
+    ) {
       const initial = createInitialState();
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(initial));
       return initial;
     }
-    return parsed;
+    const normalized = normalizeState(parsed);
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
+    return normalized;
   } catch {
     return createInitialState();
   }
@@ -315,7 +416,10 @@ export function saveTrackerState(state: TrackerState): void {
 
 export function loadSessionUserId(): string | null {
   if (typeof window === "undefined") return null;
-  return window.localStorage.getItem(SESSION_KEY);
+  return (
+    window.localStorage.getItem(SESSION_KEY) ||
+    window.localStorage.getItem(LEGACY_SESSION_KEY)
+  );
 }
 
 export function saveSessionUserId(userId: string | null): void {
@@ -324,10 +428,11 @@ export function saveSessionUserId(userId: string | null): void {
     window.localStorage.setItem(SESSION_KEY, userId);
   } else {
     window.localStorage.removeItem(SESSION_KEY);
+    window.localStorage.removeItem(LEGACY_SESSION_KEY);
   }
 }
 
-export function exportEntriesToCSV(entries: WorkEntry[], melaName: string): void {
+export function exportEntriesToCSV(entries: WorkEntry[], agencyName: string): void {
   const headers = [
     "Date",
     "Type",
@@ -370,7 +475,7 @@ export function exportEntriesToCSV(entries: WorkEntry[], melaName: string): void
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `${melaName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-report-${getTodayISO()}.csv`;
+  a.download = `${agencyName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-report-${getTodayISO()}.csv`;
   a.click();
   URL.revokeObjectURL(url);
 }

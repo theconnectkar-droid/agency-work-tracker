@@ -24,6 +24,8 @@ export interface TeamMember {
 
 export interface CategoryTarget {
   daily: number;
+  weekly: number;
+  monthly: number;
   total: number;
 }
 

@@ -26,8 +26,11 @@ import {
 import {
   formatReadableDate,
   getDeadlineStatus,
-  getOffsetDateISO,
+  getMonthInfo,
+  getWeekRange,
 } from "@/lib/storage";
+
+type TrackerScope = "daily" | "weekly" | "monthly" | "overall";
 
 interface OverviewBoardProps {
   settings: MelaSettings;
@@ -78,10 +81,14 @@ export default function OverviewBoard({
   onQuickAdd,
   onDeleteEntry,
 }: OverviewBoardProps) {
-  const [scope, setScope] = useState<"daily" | "overall">("daily");
+  const [scope, setScope] = useState<TrackerScope>("daily");
 
   const isAdmin = currentUser.role === "admin";
   const q = searchQuery.trim().toLowerCase();
+
+  const weekInfo = getWeekRange(selectedDate);
+  const monthInfo = getMonthInfo(selectedDate);
+  const deadlineInfo = getDeadlineStatus(selectedDate, settings.dailyDeadline);
 
   const matchesSearch = (e: WorkEntry) => {
     if (!q) return true;
@@ -95,20 +102,45 @@ export default function OverviewBoard({
     );
   };
 
-  const scopedEntries = (
-    scope === "daily"
-      ? entries.filter((e) => e.date === selectedDate)
-      : entries
-  ).filter(matchesSearch);
+  const inScope = (e: WorkEntry) => {
+    if (scope === "daily") return e.date === selectedDate;
+    if (scope === "weekly")
+      return e.date >= weekInfo.start && e.date <= weekInfo.end;
+    if (scope === "monthly") return e.date.startsWith(monthInfo.prefix);
+    return true;
+  };
 
-  const todayAllEntries = entries.filter((e) => e.date === selectedDate);
-  const deadlineInfo = getDeadlineStatus(selectedDate, settings.dailyDeadline);
+  const scopedAllEntries = entries.filter(inScope);
+  const scopedEntries = scopedAllEntries.filter(matchesSearch);
+
+  const scopeLabel =
+    scope === "daily"
+      ? formatReadableDate(selectedDate)
+      : scope === "weekly"
+      ? `Week (${weekInfo.label})`
+      : scope === "monthly"
+      ? monthInfo.label
+      : "All Time";
+
+  const scopeShort =
+    scope === "daily"
+      ? "Today"
+      : scope === "weekly"
+      ? "This Week"
+      : scope === "monthly"
+      ? "This Month"
+      : "All Time";
+
+  const getCategoryTarget = (cat: WorkCategory) => {
+    const t = settings.targets[cat];
+    if (scope === "daily") return t.daily;
+    if (scope === "weekly") return t.weekly ?? t.daily * 6;
+    if (scope === "monthly") return t.monthly ?? t.daily * 25;
+    return t.total;
+  };
 
   const getStats = (cat: WorkCategory) => {
-    const target =
-      scope === "daily"
-        ? settings.targets[cat].daily
-        : settings.targets[cat].total;
+    const target = getCategoryTarget(cat);
     const created = scopedEntries
       .filter((e) => e.category === cat && e.kind === "created")
       .reduce((sum, e) => sum + e.count, 0);
@@ -160,15 +192,18 @@ export default function OverviewBoard({
       ? Math.round((totals.metAgainstTarget / totals.target) * 100)
       : 100;
 
-  // Per-member task breakdown for selected date
+  // Per-member task breakdown scaled for Daily / Weekly / Monthly / All Time
+  const scopeMultiplier =
+    scope === "daily" ? 1 : scope === "weekly" ? 6 : scope === "monthly" ? 25 : 60;
+
   const allMemberTaskRows = team
     .filter((m) => m.active && m.role !== "admin")
     .map((member) => {
-      const mTodayEntries = todayAllEntries.filter(
+      const mScopedEntries = scopedAllEntries.filter(
         (e) => e.memberId === member.id
       );
-      const doneToday = mTodayEntries.reduce((s, e) => s + e.count, 0);
-      const assigned =
+      const doneCount = mScopedEntries.reduce((s, e) => s + e.count, 0);
+      const baseDaily =
         member.dailyTarget && member.dailyTarget > 0
           ? member.dailyTarget
           : member.role === "posting"
@@ -180,12 +215,13 @@ export default function OverviewBoard({
             member.role === "reel"
           ? settings.targets[member.role].daily
           : 0;
-      const remaining = Math.max(0, assigned - doneToday);
+      const assigned = baseDaily * scopeMultiplier;
+      const remaining = Math.max(0, assigned - doneCount);
       const pct =
         assigned > 0
-          ? Math.min(100, Math.round((doneToday / assigned) * 100))
+          ? Math.min(100, Math.round((doneCount / assigned) * 100))
           : 0;
-      return { member, assigned, doneToday, remaining, pct };
+      return { member, assigned, doneCount, remaining, pct };
     });
 
   const memberTaskRows = allMemberTaskRows.filter(({ member }) =>
@@ -201,28 +237,88 @@ export default function OverviewBoard({
     (r) => r.member.id === currentUser.id
   );
 
-  // Build 7-day pill bar chart data
-  const last7Days = Array.from({ length: 7 }, (_, i) => {
-    const iso = getOffsetDateISO(i - 6);
-    const dayItems = entries.filter((e) => e.date === iso);
-    const created = dayItems
-      .filter((e) => e.kind === "created")
-      .reduce((s, e) => s + e.count, 0);
-    const posted = dayItems
-      .filter((e) => e.kind === "posted")
-      .reduce((s, e) => s + e.count, 0);
-    const [, m, d] = iso.split("-").map(Number);
-    const dt = new Date(2026, (m || 1) - 1, d || 1);
-    const label = dt.toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
+  // Dynamic Chart Buckets based on active scope
+  const chartBuckets = (() => {
+    if (scope === "monthly") {
+      // 4 Weeks of the selected month
+      const ranges = [
+        { label: "Week 1", startDay: 1, endDay: 7 },
+        { label: "Week 2", startDay: 8, endDay: 14 },
+        { label: "Week 3", startDay: 15, endDay: 21 },
+        { label: "Week 4", startDay: 22, endDay: monthInfo.daysInMonth },
+      ];
+      return ranges.map((r) => {
+        const sISO = `${monthInfo.prefix}-${String(r.startDay).padStart(2, "0")}`;
+        const eISO = `${monthInfo.prefix}-${String(r.endDay).padStart(2, "0")}`;
+        const items = entries.filter((e) => e.date >= sISO && e.date <= eISO);
+        return {
+          key: r.label,
+          label: r.label,
+          created: items
+            .filter((e) => e.kind === "created")
+            .reduce((s, e) => s + e.count, 0),
+          posted: items
+            .filter((e) => e.kind === "posted")
+            .reduce((s, e) => s + e.count, 0),
+        };
+      });
+    }
+
+    if (scope === "overall") {
+      // Last 6 Months ending on selected month
+      return Array.from({ length: 6 }, (_, i) => {
+        const dt = new Date(
+          monthInfo.year,
+          monthInfo.monthIndex - (5 - i),
+          1
+        );
+        const pref = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(
+          2,
+          "0"
+        )}`;
+        const lbl = dt.toLocaleDateString("en-US", { month: "short" });
+        const items = entries.filter((e) => e.date.startsWith(pref));
+        return {
+          key: pref,
+          label: lbl,
+          created: items
+            .filter((e) => e.kind === "created")
+            .reduce((s, e) => s + e.count, 0),
+          posted: items
+            .filter((e) => e.kind === "posted")
+            .reduce((s, e) => s + e.count, 0),
+        };
+      });
+    }
+
+    // Daily / Weekly: Mon..Sun of selected week
+    const [sy, sm, sd] = weekInfo.start.split("-").map(Number);
+    return Array.from({ length: 7 }, (_, i) => {
+      const dt = new Date(sy, (sm || 1) - 1, (sd || 1) + i);
+      const iso = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(
+        2,
+        "0"
+      )}-${String(dt.getDate()).padStart(2, "0")}`;
+      const dayItems = entries.filter((e) => e.date === iso);
+      const label = dt.toLocaleDateString("en-US", {
+        weekday: "short",
+      });
+      return {
+        key: iso,
+        label,
+        created: dayItems
+          .filter((e) => e.kind === "created")
+          .reduce((s, e) => s + e.count, 0),
+        posted: dayItems
+          .filter((e) => e.kind === "posted")
+          .reduce((s, e) => s + e.count, 0),
+      };
     });
-    return { iso, label, created, posted };
-  });
+  })();
 
   const maxBarValue = Math.max(
     10,
-    ...last7Days.map((d) => Math.max(d.created, d.posted))
+    ...chartBuckets.map((d) => Math.max(d.created, d.posted))
   );
 
   const sortedRecent = [...scopedEntries].sort((a, b) =>
@@ -234,9 +330,9 @@ export default function OverviewBoard({
   const canPost =
     currentUser.role === "admin" || currentUser.role === "posting";
 
-  // Determine Banner State (for Team Member OR Admin)
+  const isDailyOverdue = scope === "daily" && deadlineInfo.isOverdue;
+
   const renderDeadlineBanner = () => {
-    // 1. Logged-in Team Member Banner (their own target status)
     if (!isAdmin && myTaskRow) {
       if (myTaskRow.remaining === 0 && myTaskRow.assigned > 0) {
         return (
@@ -247,14 +343,14 @@ export default function OverviewBoard({
               </div>
               <div>
                 <div style={{ fontWeight: 800, fontSize: "0.94rem" }}>
-                  Daily Target Achieved!
+                  {scopeShort} Target Achieved!
                 </div>
                 <div style={{ fontSize: "0.82rem", opacity: 0.9 }}>
                   Great work, {currentUser.name} — you completed{" "}
                   <strong className="mono">
-                    {myTaskRow.doneToday}/{myTaskRow.assigned}
+                    {myTaskRow.doneCount}/{myTaskRow.assigned}
                   </strong>{" "}
-                  assigned tasks for {formatReadableDate(selectedDate)}.
+                  assigned tasks for {scopeLabel}.
                 </div>
               </div>
             </div>
@@ -263,7 +359,7 @@ export default function OverviewBoard({
       }
 
       if (myTaskRow.remaining > 0) {
-        const isErr = deadlineInfo.isOverdue;
+        const isErr = isDailyOverdue;
         return (
           <div
             className={`deadline-banner ${isErr ? "error" : "warning"}`}
@@ -281,14 +377,15 @@ export default function OverviewBoard({
                 <div style={{ fontWeight: 800, fontSize: "0.95rem" }}>
                   {isErr
                     ? `Target Not Achieved — Deadline Missed (${myTaskRow.remaining} Left)`
-                    : `Daily Target Pending — ${myTaskRow.remaining} Tasks Remaining`}
+                    : `${scopeShort} Target Pending — ${myTaskRow.remaining} Tasks Remaining`}
                 </div>
                 <div style={{ fontSize: "0.82rem", opacity: 0.92 }}>
-                  You have completed{" "}
+                  Completed{" "}
                   <strong className="mono">
-                    {myTaskRow.doneToday}/{myTaskRow.assigned}
+                    {myTaskRow.doneCount}/{myTaskRow.assigned}
                   </strong>{" "}
-                  tasks. {deadlineInfo.timeRemainingLabel}.
+                  for {scopeLabel}.{" "}
+                  {scope === "daily" ? deadlineInfo.timeRemainingLabel : ""}
                 </div>
               </div>
             </div>
@@ -309,7 +406,6 @@ export default function OverviewBoard({
       }
     }
 
-    // 2. Admin Banner (shows all unmet team targets & missed deadlines)
     if (isAdmin) {
       if (pendingMembers.length === 0) {
         return (
@@ -320,11 +416,11 @@ export default function OverviewBoard({
               </div>
               <div>
                 <div style={{ fontWeight: 800, fontSize: "0.94rem" }}>
-                  All Daily Team Targets Achieved!
+                  All {scopeShort} Team Targets Achieved!
                 </div>
                 <div style={{ fontSize: "0.82rem", opacity: 0.9 }}>
-                  Every team member has completed their assigned tasks for{" "}
-                  {formatReadableDate(selectedDate)}.
+                  Every team member completed their assigned tasks for{" "}
+                  {scopeLabel}.
                 </div>
               </div>
             </div>
@@ -332,7 +428,7 @@ export default function OverviewBoard({
         );
       }
 
-      const isErr = deadlineInfo.isOverdue;
+      const isErr = isDailyOverdue;
       const summaryNames = pendingMembers
         .map((r) => `${r.member.name.split(" ")[0]} (${r.remaining} left)`)
         .join(" · ");
@@ -354,11 +450,13 @@ export default function OverviewBoard({
               <div style={{ fontWeight: 800, fontSize: "0.95rem" }}>
                 {isErr
                   ? `Deadline Missed Error — ${pendingMembers.length} Team Members Behind Target`
-                  : `Target Alert — ${pendingMembers.length} Team Members Still Have Pending Work`}
+                  : `${scopeShort} Target Alert — ${pendingMembers.length} Team Members Have Pending Work`}
               </div>
               <div style={{ fontSize: "0.82rem", opacity: 0.92, marginTop: 2 }}>
-                <strong>Pending:</strong> {summaryNames} —{" "}
-                {deadlineInfo.timeRemainingLabel}.
+                <strong>Pending:</strong> {summaryNames}
+                {scope === "daily"
+                  ? ` — ${deadlineInfo.timeRemainingLabel}.`
+                  : ` (${scopeLabel}).`}
               </div>
             </div>
           </div>
@@ -371,7 +469,51 @@ export default function OverviewBoard({
 
   return (
     <div className="stack-lg">
-      {/* Deadline & Unmet Target Alert Banner (Team & Admin) */}
+      {/* Period Switcher Bar: Daily / Weekly / Monthly / All Time */}
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 12,
+          flexWrap: "wrap",
+        }}
+      >
+        <div className="segmented" role="tablist" aria-label="Time period">
+          {(["daily", "weekly", "monthly", "overall"] as TrackerScope[]).map(
+            (s) => (
+              <button
+                key={s}
+                type="button"
+                className={`segmented-btn ${scope === s ? "active" : ""}`}
+                onClick={() => setScope(s)}
+              >
+                {s === "daily"
+                  ? "Daily"
+                  : s === "weekly"
+                  ? "Weekly"
+                  : s === "monthly"
+                  ? "Monthly"
+                  : "All Time"}
+              </button>
+            )
+          )}
+        </div>
+
+        <span
+          className="pill mono"
+          style={{
+            background: "rgba(255,255,255,0.65)",
+            border: "1px solid rgba(255,255,255,0.85)",
+            color: "var(--text-secondary)",
+            padding: "5px 12px",
+          }}
+        >
+          {scopeLabel}
+        </span>
+      </div>
+
+      {/* Deadline & Unmet Target Alert Banner */}
       {renderDeadlineBanner()}
 
       {/* Instagram-Style Quick Action Story Strip */}
@@ -444,15 +586,17 @@ export default function OverviewBoard({
         )}
       </div>
 
-      {/* Top 4 Glass KPI Summary — Accurate Target Progress */}
+      {/* Top 4 Glass KPI Summary */}
       <div className="grid-4">
         <div className="kpi-card">
           <div className="kpi-label">
-            <span>{scope === "daily" ? "Today's Target" : "Total Target"}</span>
+            <span>{scopeShort} Target</span>
           </div>
           <div className="kpi-value">{totals.target}</div>
           <div className="kpi-hint">
-            Due {deadlineInfo.formattedDeadline} · Video + Graphic + Reel
+            {scope === "daily"
+              ? `Due ${deadlineInfo.formattedDeadline} · Video + Graphic + Reel`
+              : `${scopeLabel} goal`}
           </div>
         </div>
         <div className="kpi-card">
@@ -470,17 +614,17 @@ export default function OverviewBoard({
         </div>
         <div
           className={`kpi-card ${
-            totals.remainingToCreate > 0 && deadlineInfo.isOverdue
-              ? "error-tint"
-              : ""
+            totals.remainingToCreate > 0 && isDailyOverdue ? "error-tint" : ""
           }`}
         >
           <div className="kpi-label">
-            <span>Remaining Today</span>
+            <span>Remaining ({scopeShort})</span>
             <Clock
               size={14}
               color={
-                totals.remainingToCreate > 0 ? "var(--danger)" : "var(--posting)"
+                totals.remainingToCreate > 0
+                  ? "var(--danger)"
+                  : "var(--posting)"
               }
             />
           </div>
@@ -488,7 +632,9 @@ export default function OverviewBoard({
             className="kpi-value"
             style={{
               color:
-                totals.remainingToCreate > 0 ? "var(--danger)" : "var(--posting)",
+                totals.remainingToCreate > 0
+                  ? "var(--danger)"
+                  : "var(--posting)",
             }}
           >
             {totals.remainingToCreate}
@@ -496,9 +642,9 @@ export default function OverviewBoard({
           <div className="kpi-hint">
             {totals.remainingToCreate === 0
               ? "Target achieved!"
-              : deadlineInfo.isOverdue
+              : isDailyOverdue
               ? "Overdue — target missed"
-              : "Still left to create"}
+              : `Still left for ${scopeShort.toLowerCase()}`}
           </div>
         </div>
         <div className="kpi-card">
@@ -514,7 +660,7 @@ export default function OverviewBoard({
         </div>
       </div>
 
-      {/* TEAM TASK BOARD: Assigned vs Done vs Remaining Today */}
+      {/* TEAM TASK BOARD */}
       <div className="card stack-md">
         <div
           style={{
@@ -527,13 +673,12 @@ export default function OverviewBoard({
         >
           <div>
             <h2 style={{ fontSize: "1.06rem", fontWeight: 800 }}>
-              Team Task Status — Assigned vs Remaining Today (
-              {formatReadableDate(selectedDate)})
+              Team Task Status — {scopeLabel}
             </h2>
             <p className="form-hint">
               {isAdmin
-                ? "Click Log Work on any member to log entries inside their account. Overdue or unmet targets are flagged automatically."
-                : "Live daily task target, completed count, and remaining count for each team member."}
+                ? "Click Log Work on any member to enter updates inside their account."
+                : "Assigned target, completed count, and remaining count for each team member."}
             </p>
           </div>
           {canManageTeam && (
@@ -549,10 +694,10 @@ export default function OverviewBoard({
 
         <div className="member-task-grid">
           {memberTaskRows.map(
-            ({ member, assigned, doneToday, remaining, pct }) => {
+            ({ member, assigned, doneCount, remaining, pct }) => {
               const rMeta = ROLE_META[member.role];
               const isDone = assigned > 0 && remaining === 0;
-              const isOverdueCard = remaining > 0 && deadlineInfo.isOverdue;
+              const isOverdueCard = remaining > 0 && isDailyOverdue;
 
               return (
                 <div
@@ -571,7 +716,14 @@ export default function OverviewBoard({
                       <div style={{ fontWeight: 800, fontSize: "0.95rem" }}>
                         {member.name}
                       </div>
-                      <div style={{ display: "flex", gap: 6, marginTop: 4, flexWrap: "wrap" }}>
+                      <div
+                        style={{
+                          display: "flex",
+                          gap: 6,
+                          marginTop: 4,
+                          flexWrap: "wrap",
+                        }}
+                      >
                         <span
                           className="pill"
                           style={{
@@ -629,7 +781,7 @@ export default function OverviewBoard({
                           color: "var(--accent)",
                         }}
                       >
-                        {doneToday}
+                        {doneCount}
                       </div>
                       <div className="form-hint">
                         {member.role === "posting" ? "Posted" : "Done"}
@@ -678,14 +830,14 @@ export default function OverviewBoard({
                       >
                         {isDone ? (
                           <>
-                            <CheckCircle2 size={13} /> Daily Goal Completed
+                            <CheckCircle2 size={13} /> {scopeShort} Goal Completed
                           </>
                         ) : isOverdueCard ? (
                           <>
                             <AlertTriangle size={13} /> {remaining} overdue
                           </>
                         ) : (
-                          `${remaining} left before ${deadlineInfo.formattedDeadline}`
+                          `${remaining} left (${scopeShort.toLowerCase()})`
                         )}
                       </span>
                       <span className="mono">{pct}%</span>
@@ -728,106 +880,86 @@ export default function OverviewBoard({
               Content Production vs Published
             </h2>
             <p className="form-hint">
-              {scope === "daily"
-                ? `7-day glass trend & ${formatReadableDate(selectedDate)} totals`
-                : `Overall ${settings.melaName} totals & 7-day trend`}
+              {scope === "monthly"
+                ? `Weekly breakdown for ${monthInfo.label}`
+                : scope === "overall"
+                ? "Last 6 months agency performance"
+                : `Daily breakdown for week ${weekInfo.label}`}
             </p>
           </div>
 
           <div
             style={{
-              display: "flex",
+              display: "inline-flex",
               alignItems: "center",
-              gap: 14,
-              flexWrap: "wrap",
+              gap: 12,
+              fontSize: "0.78rem",
+              fontWeight: 700,
             }}
           >
-            <div
+            <span
               style={{
                 display: "inline-flex",
                 alignItems: "center",
-                gap: 12,
-                fontSize: "0.78rem",
-                fontWeight: 700,
+                gap: 5,
+                color: "var(--accent)",
               }}
             >
               <span
                 style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 5,
-                  color: "var(--accent)",
+                  width: 8,
+                  height: 8,
+                  borderRadius: 99,
+                  background: "var(--accent)",
                 }}
-              >
-                <span
-                  style={{
-                    width: 8,
-                    height: 8,
-                    borderRadius: 99,
-                    background: "var(--accent)",
-                  }}
-                />
-                Created ({totals.created})
-              </span>
+              />
+              Created ({totals.created})
+            </span>
+            <span
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 5,
+                color: "var(--pink)",
+              }}
+            >
               <span
                 style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 5,
-                  color: "var(--pink)",
+                  width: 8,
+                  height: 8,
+                  borderRadius: 99,
+                  background: "var(--pink)",
                 }}
-              >
-                <span
-                  style={{
-                    width: 8,
-                    height: 8,
-                    borderRadius: 99,
-                    background: "var(--pink)",
-                  }}
-                />
-                Posted ({totals.posted})
-              </span>
-            </div>
-
-            <div className="segmented">
-              <button
-                type="button"
-                className={`segmented-btn ${scope === "daily" ? "active" : ""}`}
-                onClick={() => setScope("daily")}
-              >
-                Daily
-              </button>
-              <button
-                type="button"
-                className={`segmented-btn ${scope === "overall" ? "active" : ""}`}
-                onClick={() => setScope("overall")}
-              >
-                Overall
-              </button>
-            </div>
+              />
+              Posted ({totals.posted})
+            </span>
           </div>
         </div>
 
-        {/* Frosted Glass Chart Stage with Capsule Tracks & Value Pills */}
         <div className="pill-chart-stage">
-          <div className="pill-chart-grid">
-            {last7Days.map((day) => {
+          <div
+            className="pill-chart-grid"
+            style={{
+              gridTemplateColumns: `repeat(${chartBuckets.length}, minmax(0, 1fr))`,
+            }}
+          >
+            {chartBuckets.map((bucket) => {
               const cHeight = Math.max(
                 10,
-                Math.round((day.created / maxBarValue) * 100)
+                Math.round((bucket.created / maxBarValue) * 100)
               );
               const pHeight = Math.max(
                 10,
-                Math.round((day.posted / maxBarValue) * 100)
+                Math.round((bucket.posted / maxBarValue) * 100)
               );
               return (
-                <div key={day.iso} className="pill-col">
+                <div key={bucket.key} className="pill-col">
                   <span className="pill-col-values">
-                    {day.created}/{day.posted}
+                    {bucket.created}/{bucket.posted}
                   </span>
                   <div
                     className="pill-bars-pair"
-                    title={`${day.label}: ${day.created} Created, ${day.posted} Posted`}
+                    title={`${bucket.label}: ${bucket.created} Created, ${bucket.posted} Posted`}
                   >
                     <div className="pill-bar-track">
                       <div
@@ -842,7 +974,7 @@ export default function OverviewBoard({
                       />
                     </div>
                   </div>
-                  <span className="pill-col-label">{day.label}</span>
+                  <span className="pill-col-label">{bucket.label}</span>
                 </div>
               );
             })}
@@ -855,7 +987,7 @@ export default function OverviewBoard({
         <div className="card stack-md">
           <div>
             <h2 style={{ fontSize: "1.02rem", fontWeight: 800 }}>
-              Work Channels (Target & Remaining)
+              Work Channels ({scopeShort})
             </h2>
             <p className="form-hint">
               Tap +1 to log directly on any channel.
@@ -866,8 +998,7 @@ export default function OverviewBoard({
             {CATEGORIES.map((cat) => {
               const meta = CATEGORY_META[cat];
               const s = getStats(cat);
-              const isMissed =
-                s.remainingToCreate > 0 && deadlineInfo.isOverdue;
+              const isMissed = s.remainingToCreate > 0 && isDailyOverdue;
               return (
                 <div key={cat} className="squircle-row">
                   <div
@@ -968,7 +1099,7 @@ export default function OverviewBoard({
               Recent Activity ({sortedRecent.length})
             </h2>
             <p className="form-hint">
-              {q ? `Filtered by "${searchQuery}"` : "Latest team updates"}
+              {q ? `Filtered by "${searchQuery}"` : `Updates for ${scopeLabel}`}
             </p>
           </div>
 
@@ -976,7 +1107,7 @@ export default function OverviewBoard({
             <div className="empty-state">
               {q
                 ? `No entries match "${searchQuery}".`
-                : "No entries yet. Tap any +1 bubble above to get started!"}
+                : `No entries yet for ${scopeShort.toLowerCase()}.`}
             </div>
           ) : (
             <div className="feed-list">

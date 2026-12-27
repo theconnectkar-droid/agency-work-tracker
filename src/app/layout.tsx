@@ -21,9 +21,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Mela Work Tracker — ConnectKar",
+  title: "Agency Work Tracker — ConnectKar",
   description:
-    "Track Mela Video, Graphic, and Reel targets, team login IDs, daily content creation, and daily social media posting counts in one place.",
+    "Track daily, weekly, and monthly Video, Graphic, and Reel targets, team login credentials, content production, and social media posting counts.",
 };
 
 export default function RootLayout({

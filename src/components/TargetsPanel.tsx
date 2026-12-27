@@ -23,7 +23,7 @@ export default function TargetsPanel({
 
   const updateTarget = (
     cat: WorkCategory,
-    field: "daily" | "total",
+    field: "daily" | "weekly" | "monthly" | "total",
     val: string
   ) => {
     const num = Math.max(0, Math.floor(Number(val) || 0));
@@ -48,10 +48,10 @@ export default function TargetsPanel({
     <div className="stack-lg">
       <div className="section-header">
         <div>
-          <h1 className="section-title">Targets & Event Setup</h1>
+          <h1 className="section-title">Agency Targets & Setup</h1>
           <p className="section-sub">
-            Set Daily and Overall Mela targets for Video, Graphic, and Reel
-            production.
+            Set Daily, Weekly, Monthly, and All-Time targets for Video, Graphic,
+            and Reel production.
           </p>
         </div>
       </div>
@@ -59,15 +59,15 @@ export default function TargetsPanel({
       <form onSubmit={handleSubmit} className="stack-lg">
         <div className="card">
           <h2 style={{ fontSize: "1.05rem", fontWeight: 800, marginBottom: 14 }}>
-            Event Details
+            Agency Workspace Details
           </h2>
           <div className="grid-2">
             <div className="form-group">
-              <label htmlFor="mela-name" className="form-label">
-                Mela / Event Name
+              <label htmlFor="agency-name" className="form-label">
+                Agency / Workspace Name
               </label>
               <input
-                id="mela-name"
+                id="agency-name"
                 type="text"
                 className="input"
                 value={form.melaName}
@@ -79,11 +79,11 @@ export default function TargetsPanel({
             </div>
 
             <div className="form-group">
-              <label htmlFor="mela-location" className="form-label">
-                Location / Venue
+              <label htmlFor="agency-location" className="form-label">
+                Office / Branch
               </label>
               <input
-                id="mela-location"
+                id="agency-location"
                 type="text"
                 className="input"
                 value={form.location}
@@ -94,11 +94,11 @@ export default function TargetsPanel({
             </div>
 
             <div className="form-group">
-              <label htmlFor="mela-start" className="form-label">
-                Start Date
+              <label htmlFor="agency-start" className="form-label">
+                Cycle Start Date
               </label>
               <input
-                id="mela-start"
+                id="agency-start"
                 type="date"
                 className="input"
                 value={form.startDate}
@@ -109,11 +109,11 @@ export default function TargetsPanel({
             </div>
 
             <div className="form-group">
-              <label htmlFor="mela-end" className="form-label">
-                End Date
+              <label htmlFor="agency-end" className="form-label">
+                Cycle End Date
               </label>
               <input
-                id="mela-end"
+                id="agency-end"
                 type="date"
                 className="input"
                 value={form.endDate}
@@ -124,20 +124,24 @@ export default function TargetsPanel({
             </div>
 
             <div className="form-group">
-              <label htmlFor="mela-deadline" className="form-label">
+              <label htmlFor="agency-deadline" className="form-label">
                 Daily Target Deadline Time
               </label>
               <input
-                id="mela-deadline"
+                id="agency-deadline"
                 type="time"
                 className="input mono"
                 value={form.dailyDeadline || "20:00"}
                 onChange={(e) =>
-                  setForm((prev) => ({ ...prev, dailyDeadline: e.target.value }))
+                  setForm((prev) => ({
+                    ...prev,
+                    dailyDeadline: e.target.value,
+                  }))
                 }
               />
               <span className="form-hint">
-                Shows overdue error alerts if daily targets are missed after this time.
+                Shows overdue error alerts if daily targets are missed after
+                this time.
               </span>
             </div>
           </div>
@@ -167,37 +171,87 @@ export default function TargetsPanel({
                     )}
                   </div>
                   <div>
-                    <div className="cat-name">{meta.label} Target</div>
+                    <div className="cat-name">{meta.label} Targets</div>
                     <div className="cat-hindi">{meta.subtitle}</div>
                   </div>
                 </div>
 
-                <div className="form-group">
-                  <label htmlFor={`target-${cat}-daily`} className="form-label">
-                    Daily Target (Per Day)
-                  </label>
-                  <input
-                    id={`target-${cat}-daily`}
-                    type="number"
-                    min={0}
-                    className="input mono"
-                    value={t.daily}
-                    onChange={(e) => updateTarget(cat, "daily", e.target.value)}
-                  />
-                </div>
+                <div className="grid-2">
+                  <div className="form-group">
+                    <label
+                      htmlFor={`target-${cat}-daily`}
+                      className="form-label"
+                    >
+                      Daily
+                    </label>
+                    <input
+                      id={`target-${cat}-daily`}
+                      type="number"
+                      min={0}
+                      className="input mono"
+                      value={t.daily}
+                      onChange={(e) =>
+                        updateTarget(cat, "daily", e.target.value)
+                      }
+                    />
+                  </div>
 
-                <div className="form-group">
-                  <label htmlFor={`target-${cat}-total`} className="form-label">
-                    Total Event Target (Overall)
-                  </label>
-                  <input
-                    id={`target-${cat}-total`}
-                    type="number"
-                    min={0}
-                    className="input mono"
-                    value={t.total}
-                    onChange={(e) => updateTarget(cat, "total", e.target.value)}
-                  />
+                  <div className="form-group">
+                    <label
+                      htmlFor={`target-${cat}-weekly`}
+                      className="form-label"
+                    >
+                      Weekly
+                    </label>
+                    <input
+                      id={`target-${cat}-weekly`}
+                      type="number"
+                      min={0}
+                      className="input mono"
+                      value={t.weekly ?? t.daily * 6}
+                      onChange={(e) =>
+                        updateTarget(cat, "weekly", e.target.value)
+                      }
+                    />
+                  </div>
+
+                  <div className="form-group">
+                    <label
+                      htmlFor={`target-${cat}-monthly`}
+                      className="form-label"
+                    >
+                      Monthly
+                    </label>
+                    <input
+                      id={`target-${cat}-monthly`}
+                      type="number"
+                      min={0}
+                      className="input mono"
+                      value={t.monthly ?? t.daily * 25}
+                      onChange={(e) =>
+                        updateTarget(cat, "monthly", e.target.value)
+                      }
+                    />
+                  </div>
+
+                  <div className="form-group">
+                    <label
+                      htmlFor={`target-${cat}-total`}
+                      className="form-label"
+                    >
+                      All Time
+                    </label>
+                    <input
+                      id={`target-${cat}-total`}
+                      type="number"
+                      min={0}
+                      className="input mono"
+                      value={t.total}
+                      onChange={(e) =>
+                        updateTarget(cat, "total", e.target.value)
+                      }
+                    />
+                  </div>
                 </div>
               </div>
             );

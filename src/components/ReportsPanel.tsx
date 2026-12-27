@@ -18,7 +18,9 @@ import {
 import {
   exportEntriesToCSV,
   formatReadableDate,
+  getMonthInfo,
   getTodayISO,
+  getWeekRange,
 } from "@/lib/storage";
 
 interface ReportsPanelProps {
@@ -30,6 +32,8 @@ interface ReportsPanelProps {
   onNotify: (msg: string) => void;
 }
 
+type ReportPeriod = "today" | "week" | "month" | "all";
+
 export default function ReportsPanel({
   state,
   currentUser,
@@ -38,6 +42,7 @@ export default function ReportsPanel({
   onResetDemo,
   onNotify,
 }: ReportsPanelProps) {
+  const [period, setPeriod] = useState<ReportPeriod>("all");
   const [dateFilter, setDateFilter] = useState<string>("");
   const [categoryFilter, setCategoryFilter] = useState<"all" | WorkCategory>(
     "all"
@@ -47,8 +52,19 @@ export default function ReportsPanel({
   );
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  const todayISO = getTodayISO();
+  const weekInfo = getWeekRange(todayISO);
+  const monthInfo = getMonthInfo(todayISO);
+
   const filtered = state.entries
-    .filter((e) => (dateFilter ? e.date === dateFilter : true))
+    .filter((e) => {
+      if (dateFilter) return e.date === dateFilter;
+      if (period === "today") return e.date === todayISO;
+      if (period === "week")
+        return e.date >= weekInfo.start && e.date <= weekInfo.end;
+      if (period === "month") return e.date.startsWith(monthInfo.prefix);
+      return true;
+    })
     .filter((e) =>
       categoryFilter === "all" ? true : e.category === categoryFilter
     )
@@ -72,7 +88,7 @@ export default function ReportsPanel({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `mela-tracker-backup-${getTodayISO()}.json`;
+    a.download = `agency-tracker-backup-${getTodayISO()}.json`;
     a.click();
     URL.revokeObjectURL(url);
     onNotify("Backup JSON file downloaded.");
@@ -106,9 +122,9 @@ export default function ReportsPanel({
     <div className="stack-lg">
       <div className="section-header">
         <div>
-          <h1 className="section-title">Reports & Backup Sync</h1>
+          <h1 className="section-title">Agency Reports & Backup Sync</h1>
           <p className="section-sub">
-            Filter daily or full-event logs, download Excel CSV reports, or
+            Filter Daily, Weekly, or Monthly logs, export Excel CSV reports, or
             sync data across devices using JSON backup.
           </p>
         </div>
@@ -155,25 +171,59 @@ export default function ReportsPanel({
       </div>
 
       {/* Filters */}
-      <div className="card">
+      <div className="card stack-md">
         <div
           style={{
             display: "flex",
             alignItems: "center",
-            gap: 8,
-            marginBottom: 12,
-            fontWeight: 700,
-            fontSize: "0.9rem",
+            justifyContent: "space-between",
+            gap: 12,
+            flexWrap: "wrap",
           }}
         >
-          <Filter size={15} />
-          Filter Entries
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              fontWeight: 700,
+              fontSize: "0.9rem",
+            }}
+          >
+            <Filter size={15} />
+            Filter Entries
+          </div>
+
+          <div className="segmented">
+            {(
+              [
+                { id: "today", label: "Today" },
+                { id: "week", label: "This Week" },
+                { id: "month", label: "This Month" },
+                { id: "all", label: "All Time" },
+              ] as { id: ReportPeriod; label: string }[]
+            ).map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                className={`segmented-btn ${
+                  !dateFilter && period === p.id ? "active" : ""
+                }`}
+                onClick={() => {
+                  setDateFilter("");
+                  setPeriod(p.id);
+                }}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="grid-4">
           <div className="form-group">
             <label htmlFor="filter-date" className="form-label">
-              Date (Blank = All)
+              Specific Date (Optional)
             </label>
             <input
               id="filter-date"
@@ -229,7 +279,7 @@ export default function ReportsPanel({
                 gap: 12,
                 padding: "9px 12px",
                 borderRadius: "var(--radius-sm)",
-                background: "var(--bg)",
+                background: "rgba(255,255,255,0.65)",
                 border: "1px solid var(--border)",
                 fontSize: "0.86rem",
                 fontWeight: 700,
@@ -283,8 +333,10 @@ export default function ReportsPanel({
                           style={{
                             background: isPosted
                               ? "var(--posting-bg)"
-                              : "var(--bg-subtle)",
-                            color: isPosted ? "var(--posting)" : "var(--text)",
+                              : "var(--accent-soft)",
+                            color: isPosted
+                              ? "var(--posting)"
+                              : "var(--accent)",
                           }}
                         >
                           {isPosted ? "POSTED" : "CREATED"}
@@ -328,7 +380,7 @@ export default function ReportsPanel({
             Admin Data Controls
           </h2>
           <p className="form-hint" style={{ marginBottom: 14 }}>
-            Clear sample entries before starting a new event while keeping your
+            Clear sample entries before starting a new month while keeping your
             team and targets intact.
           </p>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>

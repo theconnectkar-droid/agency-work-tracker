@@ -197,7 +197,7 @@ export default function TeamPanel({
       typeof window !== "undefined"
         ? window.location.origin + window.location.pathname
         : "https://theconnectkar-droid.github.io/mela-work-tracker/";
-    return `Mela Work Tracker Login\nLink: ${appUrl}\nName: ${m.name}\nRole: ${ROLE_META[m.role].label}\nDaily Target: ${m.dailyTarget ?? 0}\nLogin ID: ${m.loginId}\nPassword: ${m.password}`;
+    return `Agency Work Tracker Login\nLink: ${appUrl}\nName: ${m.name}\nRole: ${ROLE_META[m.role].label}\nDaily Target: ${m.dailyTarget ?? 0}\nLogin ID: ${m.loginId}\nPassword: ${m.password}`;
   };
 
   const copyCredentials = async (m: TeamMember) => {

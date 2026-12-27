@@ -47,7 +47,7 @@ export default function LoginView({ melaName, team, onLogin }: LoginViewProps) {
           </div>
           <div>
             <div className="brand-text-title">{melaName}</div>
-            <div className="brand-text-sub">ConnectKar Mela Work Tracker</div>
+            <div className="brand-text-sub">ConnectKar Agency Work Tracker</div>
           </div>
         </div>
 
